@@ -12,20 +12,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # Project sources travel as one zip (the connector snapshot route
-      # cannot carry binary files such as the launcher icons and the
-      # Gradle wrapper jar; the zip carries everything).
-      - name: Unpack project sources
-        run: unzip -o kruku-project.zip -d . && rm kruku-project.zip
-
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      # The repo snapshot carries no gradle-wrapper.jar (binary files are
-      # not part of the snapshot), so Gradle 8.9 is provisioned directly.
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
