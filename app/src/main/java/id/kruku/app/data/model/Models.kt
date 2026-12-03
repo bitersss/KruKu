@@ -43,6 +43,17 @@ data class Agent(
     val skillVersion: String      // e.g. "render-v3"
 )
 
+/**
+ * Result of registering a new agent (Add Agent wizard). The raw token is
+ * returned by the backend exactly once — only its hash is stored server
+ * side — so the wizard must hand it to the owner immediately.
+ */
+data class RegisteredAgent(
+    val id: String,
+    val roleCode: String,
+    val token: String
+)
+
 /** Project pipeline stages (BLUEPRINT §8), in order. */
 enum class Stage(val label: String) {
     IDEA("Ide"), SCRIPT("Naskah"), DESIGN("Desain"), RENDER("Render"),

@@ -6,6 +6,7 @@ import id.kruku.app.data.model.AgentStatus
 import id.kruku.app.data.model.Approval
 import id.kruku.app.data.model.AttentionItem
 import id.kruku.app.data.model.Project
+import id.kruku.app.data.model.RegisteredAgent
 import id.kruku.app.data.model.ReportCard
 import id.kruku.app.data.model.ReportKind
 import id.kruku.app.data.model.ResultItem
@@ -425,7 +426,12 @@ class WorkerAgentRepository(
 
     private suspend fun fetchAgents(): List<Agent>? {
         val root = api.get("/owner/agents") ?: return null
-        return root.optJSONArray("agents").objects().map { row ->
+        // Revoked agents are history, not team members (e.g. CAD-001, the
+        // deployment smoke-test row) — the backend keeps them for audit,
+        // the app does not list them.
+        val rows = root.optJSONArray("agents").objects()
+            .filter { it.optString("status") != "revoked" }
+        return rows.map { row ->
             val pass = row.optInt("stats_qc_pass")
             val reject = row.optInt("stats_qc_reject")
             Agent(
@@ -446,6 +452,21 @@ class WorkerAgentRepository(
                 )
             }
         }
+
+    override suspend fun registerAgent(roleCode: String): RegisteredAgent? {
+        // POST /agents/register is owner-authenticated (the owner key goes
+        // out as the Bearer token) and returns the raw agent token ONCE.
+        val root = api.post("/agents/register", JSONObject().put("role", roleCode))
+            ?: return null
+        val agent = root.optJSONObject("agent") ?: return null
+        val token = root.sStr("token") ?: return null
+        bus.bump()
+        return RegisteredAgent(
+            id = agent.optString("id"),
+            roleCode = roleCode,
+            token = token
+        )
+    }
 
     override suspend fun revokeToken(agentId: String) {
         api.post("/owner/agents/$agentId/revoke", JSONObject())

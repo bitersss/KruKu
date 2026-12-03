@@ -156,6 +156,8 @@ class FakeAgentRepository : AgentRepository {
     override fun observeAgents(): Flow<List<Agent>> = MutableStateFlow(SampleData.agents)
     override suspend fun revokeToken(agentId: String) = Unit
     override suspend fun rotateToken(agentId: String) = Unit
+    override suspend fun registerAgent(roleCode: String) =
+        id.kruku.app.data.model.RegisteredAgent("$roleCode-099", roleCode, "token-contoh")
 }
 
 class FakeApprovalRepository : ApprovalRepository {

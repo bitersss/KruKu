@@ -5,6 +5,7 @@ import id.kruku.app.data.model.Agent
 import id.kruku.app.data.model.Approval
 import id.kruku.app.data.model.AttentionItem
 import id.kruku.app.data.model.Project
+import id.kruku.app.data.model.RegisteredAgent
 import id.kruku.app.data.model.ReportCard
 import id.kruku.app.data.model.ResultItem
 import id.kruku.app.data.model.SystemStatus
@@ -36,6 +37,9 @@ interface AgentRepository {
     fun observeAgents(): Flow<List<Agent>>
     suspend fun revokeToken(agentId: String)
     suspend fun rotateToken(agentId: String)
+
+    /** Registers a new agent on the backend; null on any failure. */
+    suspend fun registerAgent(roleCode: String): RegisteredAgent?
 }
 
 interface ApprovalRepository {

@@ -1,21 +1,26 @@
 package id.kruku.app.ui.screens
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -37,8 +42,10 @@ import id.kruku.app.ui.theme.ThemeMode
 import kotlinx.coroutines.launch
 
 /**
- * Pengaturan (BLUEPRINT §9, §10): theme choice (default Ikuti Sistem),
- * biometric-on-open toggle, auto-lock interval. Labels and controls only.
+ * Pengaturan (BLUEPRINT §9, §10): dark-theme switch (Ikuti Sistem stays
+ * the stored default and is not shown — the switch simply reflects the
+ * effective theme until the owner flips it), biometric-on-open toggle,
+ * auto-lock interval. Labels and controls only.
  */
 @Composable
 fun SettingsScreen(settings: SettingsRepository, connection: ConnectionStore, api: KruKuApi) {
@@ -46,6 +53,12 @@ fun SettingsScreen(settings: SettingsRepository, connection: ConnectionStore, ap
     val biometric by settings.observeBiometricEnabled().collectAsState()
     val autoLock by settings.observeAutoLockMinutes().collectAsState()
     val storedKey by connection.keyFlow.collectAsState()
+    val systemDark = isSystemInDarkTheme()
+    val darkTheme = when (themeMode) {
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+        ThemeMode.FOLLOW_SYSTEM -> systemDark
+    }
 
     Column(
         modifier = Modifier
@@ -59,16 +72,25 @@ fun SettingsScreen(settings: SettingsRepository, connection: ConnectionStore, ap
     ) {
         SectionTitle("Tampilan")
         KruKuCard {
-            Column {
-                ThemeRow("Ikuti Sistem", themeMode == ThemeMode.FOLLOW_SYSTEM) {
-                    settings.setThemeMode(ThemeMode.FOLLOW_SYSTEM)
-                }
-                ThemeRow("Terang", themeMode == ThemeMode.LIGHT) {
-                    settings.setThemeMode(ThemeMode.LIGHT)
-                }
-                ThemeRow("Gelap", themeMode == ThemeMode.DARK) {
-                    settings.setThemeMode(ThemeMode.DARK)
-                }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Tema gelap", style = MaterialTheme.typography.bodyLarge)
+                Switch(
+                    checked = darkTheme,
+                    onCheckedChange = { dark ->
+                        settings.setThemeMode(if (dark) ThemeMode.DARK else ThemeMode.LIGHT)
+                    },
+                    thumbContent = {
+                        Icon(
+                            imageVector = if (darkTheme) Icons.Filled.DarkMode else Icons.Filled.LightMode,
+                            contentDescription = null,
+                            modifier = Modifier.size(SwitchDefaults.IconSize)
+                        )
+                    }
+                )
             }
         }
 
@@ -192,19 +214,5 @@ fun SettingsScreen(settings: SettingsRepository, connection: ConnectionStore, ap
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun ThemeRow(label: String, selected: Boolean, onSelect: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectable(selected = selected, onClick = onSelect)
-            .padding(vertical = KruKuDimens.space8),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        RadioButton(selected = selected, onClick = onSelect)
-        Text(label, style = MaterialTheme.typography.bodyLarge)
     }
 }

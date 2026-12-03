@@ -38,7 +38,7 @@ import id.kruku.app.ui.theme.KruKuDimens
  * load meter. No explanatory text.
  */
 @Composable
-fun AgentsScreen(agentRepository: AgentRepository) {
+fun AgentsScreen(agentRepository: AgentRepository, onAddAgent: () -> Unit = {}) {
     val agents by agentRepository.observeAgents().collectAsState(initial = emptyList())
     var query by remember { mutableStateOf("") }
 
@@ -104,9 +104,8 @@ fun AgentsScreen(agentRepository: AgentRepository) {
             }
         }
         item {
-            // Add-agent wizard (3 steps) is a follow-up screen; entry point lives here.
             Button(
-                onClick = { /* TODO: navigate to AddAgentWizard (BLUEPRINT §5) */ },
+                onClick = onAddAgent,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = KruKuDimens.space16)

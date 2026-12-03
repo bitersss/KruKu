@@ -14,7 +14,6 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MeetingRoom
@@ -56,6 +55,7 @@ import id.kruku.app.data.worker.KruKuApi
 import id.kruku.app.security.AppLockManager
 import id.kruku.app.security.BiometricUnlocker
 import id.kruku.app.security.LockScreen
+import id.kruku.app.ui.screens.AddAgentScreen
 import id.kruku.app.ui.screens.AgentsScreen
 import id.kruku.app.ui.screens.ApprovalsScreen
 import id.kruku.app.ui.screens.HomeScreen
@@ -73,6 +73,7 @@ object Routes {
     const val SETTINGS = "settings"
     const val APPROVALS = "approvals"
     const val NEW_PROJECT = "new-project"
+    const val ADD_AGENT = "add-agent"
     const val SEGMENT = "segment/{projectId}/{index}"
     fun segment(projectId: String, index: Int) = "segment/$projectId/$index"
 }
@@ -140,10 +141,7 @@ fun KruKuApp(
             { Icon(Icons.Filled.Groups, contentDescription = null) }),
         Tab(Routes.RESULTS, "Hasil",
             { Icon(Icons.Outlined.PlayCircle, contentDescription = null) },
-            { Icon(Icons.Filled.PlayCircle, contentDescription = null) }),
-        Tab(Routes.SETTINGS, "Pengaturan",
-            { Icon(Icons.Outlined.Settings, contentDescription = null) },
-            { Icon(Icons.Filled.Settings, contentDescription = null) })
+            { Icon(Icons.Filled.PlayCircle, contentDescription = null) })
     )
     val isTabRoute = tabs.any { it.route == currentRoute }
     // While the keyboard is open the bottom bar hides (v0.4.2): its reserved
@@ -158,6 +156,7 @@ fun KruKuApp(
         Routes.SETTINGS -> "Pengaturan"
         Routes.APPROVALS -> "Persetujuan"
         Routes.NEW_PROJECT -> "Proyek Baru"
+        Routes.ADD_AGENT -> "Tambah Agen"
         Routes.SEGMENT -> "Detail Segmen"
         else -> "KruKu"
     }
@@ -183,12 +182,25 @@ fun KruKuApp(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { navController.navigate(Routes.APPROVALS) }) {
+                    IconButton(onClick = {
+                        // launchSingleTop: repeated taps must not stack
+                        // copies of the same page (owner bug report: 5 taps
+                        // on the bell opened the page 5 times, and Back
+                        // then walked through every copy).
+                        navController.navigate(Routes.APPROVALS) { launchSingleTop = true }
+                    }) {
                         BadgedBox(badge = {
                             if (approvals.isNotEmpty()) Badge { Text("${approvals.size}") }
                         }) {
                             Icon(Icons.Outlined.Notifications, contentDescription = "Persetujuan")
                         }
+                    }
+                    // Settings lives in the header now (owner request,
+                    // v0.4.3): icon only, no label, no bottom-nav tab.
+                    IconButton(onClick = {
+                        navController.navigate(Routes.SETTINGS) { launchSingleTop = true }
+                    }) {
+                        Icon(Icons.Outlined.Settings, contentDescription = "Pengaturan")
                     }
                 }
             )
@@ -243,15 +255,21 @@ fun KruKuApp(
                 HomeScreen(
                     projectRepository = projectRepository,
                     onOpenProject = { navController.navigate(Routes.ROOM) },
-                    onNewProject = { navController.navigate(Routes.NEW_PROJECT) },
-                    onOpenApprovals = { navController.navigate(Routes.APPROVALS) }
+                    onNewProject = {
+                        navController.navigate(Routes.NEW_PROJECT) { launchSingleTop = true }
+                    },
+                    onOpenApprovals = {
+                        navController.navigate(Routes.APPROVALS) { launchSingleTop = true }
+                    }
                 )
             }
             composable(Routes.ROOM) {
                 MainRoomScreen(
                     projectRepository = projectRepository,
                     onOpenSegment = { projectId, index ->
-                        navController.navigate(Routes.segment(projectId, index))
+                        navController.navigate(Routes.segment(projectId, index)) {
+                            launchSingleTop = true
+                        }
                     }
                 )
             }
@@ -265,7 +283,18 @@ fun KruKuApp(
                 )
             }
             composable(Routes.AGENTS) {
-                AgentsScreen(agentRepository = agentRepository)
+                AgentsScreen(
+                    agentRepository = agentRepository,
+                    onAddAgent = {
+                        navController.navigate(Routes.ADD_AGENT) { launchSingleTop = true }
+                    }
+                )
+            }
+            composable(Routes.ADD_AGENT) {
+                AddAgentScreen(
+                    agentRepository = agentRepository,
+                    onDone = { navController.popBackStack() }
+                )
             }
             composable(Routes.RESULTS) {
                 ResultsScreen(approvalRepository = approvalRepository)
