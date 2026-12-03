@@ -43,6 +43,9 @@ fun ResultsScreen(approvalRepository: ApprovalRepository) {
         contentPadding = PaddingValues(vertical = KruKuDimens.space16),
         verticalArrangement = Arrangement.spacedBy(KruKuDimens.cardSpacing)
     ) {
+        if (results.isEmpty()) {
+            item { Text("Belum ada hasil", style = MaterialTheme.typography.titleMedium) }
+        }
         items(results, key = { it.id }) { result ->
             KruKuCard {
                 Column(verticalArrangement = Arrangement.spacedBy(KruKuDimens.space12)) {

@@ -1,5 +1,12 @@
 package id.kruku.app.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -29,6 +36,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -138,6 +146,10 @@ fun KruKuApp(
             { Icon(Icons.Filled.Settings, contentDescription = null) })
     )
     val isTabRoute = tabs.any { it.route == currentRoute }
+    // While the keyboard is open the bottom bar hides (v0.4.2): its reserved
+    // height otherwise stacks on top of the IME padding and leaves the
+    // Main Room command box floating far above the keyboard.
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val title = when (currentRoute) {
         Routes.HOME -> "KruKu"
         Routes.ROOM -> "Ruang Utama"
@@ -182,7 +194,7 @@ fun KruKuApp(
             )
         },
         bottomBar = {
-            if (isTabRoute) {
+            if (isTabRoute && !imeVisible) {
                 NavigationBar(
                     containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer
                 ) {
@@ -209,7 +221,23 @@ fun KruKuApp(
         NavHost(
             navController = navController,
             startDestination = Routes.HOME,
-            modifier = Modifier.padding(padding)
+            modifier = Modifier.padding(padding),
+            // Directional slide + short fade (v0.4.2). The default pure
+            // crossfade drew both screens on top of each other mid-switch,
+            // which read as ghosted/overlapping text in the owner's
+            // screen recording.
+            enterTransition = {
+                fadeIn(tween(200)) + slideInHorizontally(tween(250)) { it / 4 }
+            },
+            exitTransition = {
+                fadeOut(tween(120)) + slideOutHorizontally(tween(200)) { -it / 8 }
+            },
+            popEnterTransition = {
+                fadeIn(tween(200)) + slideInHorizontally(tween(250)) { -it / 4 }
+            },
+            popExitTransition = {
+                fadeOut(tween(120)) + slideOutHorizontally(tween(200)) { it / 4 }
+            }
         ) {
             composable(Routes.HOME) {
                 HomeScreen(

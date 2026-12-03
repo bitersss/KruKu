@@ -17,16 +17,23 @@ import id.kruku.app.data.model.SystemStatus
 import id.kruku.app.data.repository.AgentRepository
 import id.kruku.app.data.repository.ApprovalRepository
 import id.kruku.app.data.repository.ProjectRepository
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -155,6 +162,14 @@ private fun JSONArray?.objects(): List<JSONObject> {
     return (0 until length()).mapNotNull { optJSONObject(it) }
 }
 
+/**
+ * Android's org.json stringifies an explicit JSON null into the literal
+ * text "null" — sanitise it away, or team names and claim owners show up
+ * as the word null in the UI (seen on the Agents screen, v0.4.1).
+ */
+private fun JSONObject.sStr(name: String): String? =
+    optString(name).takeIf { it.isNotBlank() && it != "null" }
+
 private fun reportTitle(action: String): String = when (action) {
     "task.claim" -> "Mengambil tugas"
     "task.complete" -> "Tugas selesai"
@@ -220,43 +235,72 @@ class WorkerProjectRepository(
     private val bus: RefreshBus
 ) : ProjectRepository {
 
-    override fun observeProjects(): Flow<List<Project>> =
+    // Hot, shared flows (v0.4.2): data survives tab switches, so screens
+    // no longer flash their empty state and refetch from zero every time
+    // the owner navigates. Polling continues while anyone is subscribed.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val projectsFlow: StateFlow<List<Project>> by lazy {
         polling(store, bus, emptyList()) { fetchProjects() }
-
-    override fun observeSystemStatus(): Flow<SystemStatus> =
+            .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }
+    private val statusFlow: StateFlow<SystemStatus> by lazy {
         polling(store, bus, SystemStatus(0, 0, false, 0, 0)) { fetchStatus() }
-
-    override fun observeAttention(): Flow<List<AttentionItem>> =
+            .stateIn(scope, SharingStarted.WhileSubscribed(5_000), SystemStatus(0, 0, false, 0, 0))
+    }
+    private val attentionFlow: StateFlow<List<AttentionItem>> by lazy {
         polling(store, bus, emptyList()) { fetchAttention() }
+            .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }
+    private val reportsFlows = mutableMapOf<String, StateFlow<List<ReportCard>>>()
 
-    override fun observeReports(projectId: String): Flow<List<ReportCard>> =
-        polling(store, bus, emptyList()) { fetchReports(projectId) }
+    override fun observeProjects(): Flow<List<Project>> = projectsFlow
+
+    override fun observeSystemStatus(): Flow<SystemStatus> = statusFlow
+
+    override fun observeAttention(): Flow<List<AttentionItem>> = attentionFlow
+
+    override fun observeReports(projectId: String): Flow<List<ReportCard>> {
+        if (projectId.isBlank()) return flowOf(emptyList())
+        return synchronized(reportsFlows) {
+            reportsFlows.getOrPut(projectId) {
+                polling(store, bus, emptyList()) { fetchReports(projectId) }
+                    .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+            }
+        }
+    }
 
     private suspend fun fetchProjects(): List<Project>? {
         val root = api.get("/owner/projects") ?: return null
         // Cancelled projects are history, not work — never listed.
         val rows = root.optJSONArray("projects").objects()
             .filter { it.optString("status") != "cancelled" }
-        return rows.map { row ->
-            val id = row.optString("id")
-            val map = api.get("/owner/projects/$id/segment-map")
-            val segments = map?.optJSONArray("segments").objects().map { s ->
-                Segment(
-                    index = s.optInt("idx"),
-                    startSec = s.optDouble("start_sec").roundToInt(),
-                    endSec = s.optDouble("end_sec").roundToInt(),
-                    status = segmentStatusFromCode(s.optString("status")),
-                    rendererId = s.optString("claimed_by").ifBlank { null }
-                )
-            }
-            Project(
-                id = id,
-                title = row.optString("title"),
-                durationSec = row.optInt("duration_seconds"),
-                segmentSec = row.optInt("segment_seconds", 10),
-                stage = stageFromCode(row.optString("stage")),
-                segments = segments
-            )
+        // Segment maps are fetched in PARALLEL (v0.4.2): serial fetching
+        // made the first load crawl project by project.
+        return coroutineScope {
+            rows.map { row ->
+                async {
+                    val id = row.optString("id")
+                    val map = api.get("/owner/projects/$id/segment-map")
+                    val segments = map?.optJSONArray("segments").objects().map { s ->
+                        Segment(
+                            index = s.optInt("idx"),
+                            startSec = s.optDouble("start_sec").roundToInt(),
+                            endSec = s.optDouble("end_sec").roundToInt(),
+                            status = segmentStatusFromCode(s.optString("status")),
+                            rendererId = s.sStr("claimed_by")
+                        )
+                    }
+                    Project(
+                        id = id,
+                        title = row.optString("title"),
+                        durationSec = row.optInt("duration_seconds"),
+                        segmentSec = row.optInt("segment_seconds", 10),
+                        stage = stageFromCode(row.optString("stage")),
+                        segments = segments
+                    )
+                }
+            }.awaitAll()
         }
     }
 
@@ -371,21 +415,28 @@ class WorkerAgentRepository(
     private val bus: RefreshBus
 ) : AgentRepository {
 
-    override fun observeAgents(): Flow<List<Agent>> =
-        polling(store, bus, emptyList()) {
-            val root = api.get("/owner/agents") ?: return@polling null
-            root.optJSONArray("agents").objects().map { row ->
-                val pass = row.optInt("stats_qc_pass")
-                val reject = row.optInt("stats_qc_reject")
-                Agent(
-                    id = row.optString("id"),
-                    role = roleFromCode(row.optString("role")),
-                    status = when (row.optString("status")) {
-                        "active" -> AgentStatus.ACTIVE
-                        "disabled", "revoked" -> AgentStatus.PROBLEM
-                        else -> AgentStatus.SLEEPING // pending, sleeping
-                    },
-                    team = row.optString("team").ifBlank { "Tanpa Tim" },
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val agentsFlow: StateFlow<List<Agent>> by lazy {
+        polling(store, bus, emptyList()) { fetchAgents() }
+            .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }
+
+    override fun observeAgents(): Flow<List<Agent>> = agentsFlow
+
+    private suspend fun fetchAgents(): List<Agent>? {
+        val root = api.get("/owner/agents") ?: return null
+        return root.optJSONArray("agents").objects().map { row ->
+            val pass = row.optInt("stats_qc_pass")
+            val reject = row.optInt("stats_qc_reject")
+            Agent(
+                id = row.optString("id"),
+                role = roleFromCode(row.optString("role")),
+                status = when (row.optString("status")) {
+                    "active" -> AgentStatus.ACTIVE
+                    "disabled", "revoked" -> AgentStatus.PROBLEM
+                    else -> AgentStatus.SLEEPING // pending, sleeping
+                },
+                team = row.sStr("team") ?: "Tanpa Tim",
                     // The backend exposes no live load metric yet.
                     loadPercent = 0,
                     segmentsDone = row.optInt("stats_segments_done"),
@@ -414,20 +465,21 @@ class WorkerApprovalRepository(
     private val bus: RefreshBus
 ) : ApprovalRepository {
 
-    override fun observeApprovals(): Flow<List<Approval>> =
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val approvalsFlow: StateFlow<List<Approval>> by lazy {
         polling(store, bus, emptyList()) {
             val root = api.get("/owner/approvals") ?: return@polling null
             root.optJSONArray("approvals").objects().map { a ->
                 Approval(
                     id = a.optString("id"),
                     title = a.optString("title"),
-                    source = a.optString("requested_by").ifBlank { "system" },
+                    source = a.sStr("requested_by") ?: "system",
                     time = timeOfDay(a.optLong("created_at"))
                 )
             }
-        }
-
-    override fun observeResults(): Flow<List<ResultItem>> =
+        }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }
+    private val resultsFlow: StateFlow<List<ResultItem>> by lazy {
         polling(store, bus, emptyList()) {
             val root = api.get("/owner/projects?status=done") ?: return@polling null
             root.optJSONArray("projects").objects().map { p ->
@@ -438,7 +490,12 @@ class WorkerApprovalRepository(
                     finishedAt = dayLabel(p.optLong("updated_at"))
                 )
             }
-        }
+        }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }
+
+    override fun observeApprovals(): Flow<List<Approval>> = approvalsFlow
+
+    override fun observeResults(): Flow<List<ResultItem>> = resultsFlow
 
     override suspend fun decide(approvalId: String, approved: Boolean) {
         val body = JSONObject().put("decision", if (approved) "approved" else "rejected")

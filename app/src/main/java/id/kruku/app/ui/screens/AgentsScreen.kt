@@ -89,10 +89,15 @@ fun AgentsScreen(agentRepository: AgentRepository) {
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            id.kruku.app.ui.components.KruKuProgress(
-                                agent.loadPercent / 100f,
-                                modifier = Modifier.padding(top = KruKuDimens.space4)
-                            )
+                            // No live load metric exists yet; an empty 0%
+                            // track under every agent reads as broken, so
+                            // the meter only appears once there is load.
+                            if (agent.loadPercent > 0) {
+                                id.kruku.app.ui.components.KruKuProgress(
+                                    agent.loadPercent / 100f,
+                                    modifier = Modifier.padding(top = KruKuDimens.space4)
+                                )
+                            }
                         }
                     }
                 }

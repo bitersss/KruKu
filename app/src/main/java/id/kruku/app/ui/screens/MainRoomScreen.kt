@@ -66,8 +66,11 @@ fun MainRoomScreen(
     onOpenSegment: (projectId: String, index: Int) -> Unit
 ) {
     val projects by projectRepository.observeProjects().collectAsState(initial = emptyList())
-    val reports by projectRepository.observeReports("prj-001").collectAsState(initial = emptyList())
     val project = projects.firstOrNull()
+    // Reports belong to the CURRENT project (v0.4.2 — this once hardcoded a
+    // sample project id, so the live report list was always empty).
+    val reports by projectRepository.observeReports(project?.id ?: "")
+        .collectAsState(initial = emptyList())
     var filter by remember { mutableStateOf(ReportKind.ALL) }
     var showRawLog by remember { mutableStateOf(false) }
     var command by remember { mutableStateOf("") }
@@ -77,11 +80,11 @@ fun MainRoomScreen(
     // (adjustResize alone does not move Compose content on edge-to-edge).
     Column(Modifier.fillMaxSize().imePadding()) {
         if (project == null) {
-            Text(
-                "Belum ada proyek",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(KruKuDimens.screenMargin)
-            )
+            // Weighted, so the command box stays pinned to the bottom even
+            // while there is no project (v0.4.2 — it used to float at top).
+            Box(Modifier.weight(1f).padding(KruKuDimens.screenMargin)) {
+                Text("Belum ada proyek", style = MaterialTheme.typography.titleMedium)
+            }
         } else {
             // Pinned header: identity + stage + summary never scroll away.
             Column(
@@ -125,8 +128,19 @@ fun MainRoomScreen(
                         FilterChip(selected = filter == ReportKind.APPROVAL, onClick = { filter = ReportKind.APPROVAL }, label = { Text("Persetujuan") })
                     }
                 }
+                val visibleReports =
+                    reports.filter { filter == ReportKind.ALL || it.kind == filter || it.kind == ReportKind.ALL }
+                if (visibleReports.isEmpty()) {
+                    item {
+                        Text(
+                            "Belum ada laporan",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 items(
-                    reports.filter { filter == ReportKind.ALL || it.kind == filter || it.kind == ReportKind.ALL },
+                    visibleReports,
                     key = { it.id }
                 ) { report ->
                     KruKuCard {
@@ -156,12 +170,17 @@ fun MainRoomScreen(
                         Text(if (showRawLog) "Sembunyikan detail aktivitas" else "Detail aktivitas")
                     }
                     if (showRawLog) {
-                        // Raw patrol/relay log — kept off-screen by default (§9).
-                        Text(
-                            "03:02 patroli NSK-001 → 200\n03:01 patroli RND-007 → klaim segmen 41\n03:00 patroli QC-002 → segmen 23 ditolak",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        // Activity detail: the same audit-derived reports,
+                        // unfiltered, one line each (real data, v0.4.2).
+                        Column(verticalArrangement = Arrangement.spacedBy(KruKuDimens.space4)) {
+                            reports.take(20).forEach { report ->
+                                Text(
+                                    "${report.time} ${report.agentId} · ${report.title}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
             }
