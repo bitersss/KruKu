@@ -8,6 +8,8 @@ import id.kruku.app.data.model.Project
 import id.kruku.app.data.model.RegisteredAgent
 import id.kruku.app.data.model.ReportCard
 import id.kruku.app.data.model.ResultItem
+import id.kruku.app.data.model.ScriptDoc
+import id.kruku.app.data.model.ScriptVersionMeta
 import id.kruku.app.data.model.SystemStatus
 import id.kruku.app.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -33,6 +35,13 @@ interface ProjectRepository {
     suspend fun acceptSegmentAnyway(projectId: String, segmentIndex: Int): Boolean
     suspend fun createProject(title: String, durationSec: Int, segmentSec: Int): String
     suspend fun sendCommand(projectId: String, command: String): Boolean
+    // Script viewer (blueprint §A) + preview player support.
+    fun observeScript(projectId: String): Flow<ScriptDoc?>
+    suspend fun fetchScriptVersions(projectId: String): List<ScriptVersionMeta>
+    suspend fun fetchScriptVersion(projectId: String, version: Int): ScriptDoc?
+    suspend fun requestScriptRevision(projectId: String, segmentIndex: Int, note: String): Boolean
+    suspend fun segmentStreamUrl(projectId: String, segmentIndex: Int): String?
+    suspend fun finalStreamUrl(projectId: String): String?
 }
 
 interface AgentRepository {

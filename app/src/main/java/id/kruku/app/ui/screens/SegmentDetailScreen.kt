@@ -58,7 +58,8 @@ import kotlinx.coroutines.launch
 fun SegmentDetailScreen(
     projectRepository: ProjectRepository,
     projectId: String,
-    segmentIndex: Int
+    segmentIndex: Int,
+    onOpenScript: (projectId: String, segmentIndex: Int) -> Unit
 ) {
     val projects by projectRepository.observeProjects().collectAsStateWithLifecycle(initialValue = emptyList())
     val project = projects.firstOrNull { it.id == projectId } ?: projects.firstOrNull()
@@ -66,6 +67,10 @@ fun SegmentDetailScreen(
     var sheet by remember { mutableStateOf<InfoSheetData?>(null) }
     val scope = rememberCoroutineScope()
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    var streamUrl by remember(projectId, segmentIndex) { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(projectId, segmentIndex) {
+        streamUrl = projectRepository.segmentStreamUrl(projectId, segmentIndex)
+    }
 
     if (project == null || segment == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -85,7 +90,11 @@ fun SegmentDetailScreen(
             ),
         verticalArrangement = Arrangement.spacedBy(KruKuDimens.cardSpacing)
     ) {
-        // Preview placeholder (real player plugs into the production workstream).
+        // Preview player: streams the rendered segment file when one
+        // exists (signed URL from the backend); placeholder otherwise.
+        if (streamUrl != null) {
+            id.kruku.app.ui.components.VideoPlayer(streamUrl!!)
+        } else {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -114,6 +123,7 @@ fun SegmentDetailScreen(
                 }
                 Text("Pratinjau", style = MaterialTheme.typography.labelLarge)
             }
+        }
         }
 
         KruKuCard {
@@ -206,6 +216,11 @@ fun SegmentDetailScreen(
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
             ) { ActionLabel("Terima Paksa") }
         }
+
+        OutlinedButton(
+            onClick = { onOpenScript(project.id, segment.index) },
+            modifier = Modifier.fillMaxWidth().height(48.dp)
+        ) { Text("Buka di Naskah") }
     }
         androidx.compose.material3.SnackbarHost(
             hostState = snackbar,

@@ -63,7 +63,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun MainRoomScreen(
     projectRepository: ProjectRepository,
-    onOpenSegment: (projectId: String, index: Int) -> Unit
+    onOpenSegment: (projectId: String, index: Int) -> Unit,
+    onOpenScript: (projectId: String) -> Unit
 ) {
     val projects by projectRepository.observeProjects().collectAsStateWithLifecycle(initialValue = emptyList())
     val project = projects.firstOrNull()
@@ -106,6 +107,12 @@ fun MainRoomScreen(
                 )
                 StageStepper(current = project.stage)
                 SegmentSummaryRow(project)
+                if (project.stage.ordinal >= Stage.SCRIPT.ordinal) {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { onOpenScript(project.id) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Lihat Naskah") }
+                }
             }
 
             LazyColumn(

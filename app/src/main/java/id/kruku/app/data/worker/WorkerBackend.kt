@@ -14,6 +14,9 @@ import id.kruku.app.data.model.ReportCard
 import id.kruku.app.data.model.ReportKind
 import id.kruku.app.data.model.ResultItem
 import id.kruku.app.data.model.Role
+import id.kruku.app.data.model.ScriptBlock
+import id.kruku.app.data.model.ScriptDoc
+import id.kruku.app.data.model.ScriptVersionMeta
 import id.kruku.app.data.model.Segment
 import id.kruku.app.data.model.SegmentStatus
 import id.kruku.app.data.model.Stage
@@ -499,6 +502,76 @@ class WorkerProjectRepository(
         if (ok) bus.bump()
         return ok
     }
+
+    // --- Script viewer + preview player ---------------------------------
+
+    private fun parseScript(script: JSONObject): ScriptDoc {
+        val blocks = script.optJSONArray("segments").objects().map { b ->
+            ScriptBlock(
+                index = b.optInt("idx"),
+                narration = b.sStr("narration") ?: "",
+                visual = b.sStr("visual") ?: "",
+                onScreenText = b.sStr("onscreen") ?: ""
+            )
+        }.sortedBy { it.index }
+        return ScriptDoc(
+            version = script.optInt("version"),
+            locked = script.optInt("locked", 0) == 1,
+            createdBy = script.sStr("created_by") ?: "",
+            content = script.sStr("content") ?: "",
+            blocks = blocks
+        )
+    }
+
+    private suspend fun fetchScript(projectId: String): ScriptDoc? {
+        val res = api.get("/owner/projects/$projectId/script") ?: return null
+        val script = res.optJSONObject("script") ?: return null
+        return parseScript(script)
+    }
+
+    override fun observeScript(projectId: String): Flow<ScriptDoc?> =
+        polling(store, bus, null) { fetchScript(projectId) }
+
+    override suspend fun fetchScriptVersions(projectId: String): List<ScriptVersionMeta> {
+        val res = api.get("/owner/projects/$projectId/script/versions") ?: return emptyList()
+        return res.optJSONArray("versions").objects().map { v ->
+            ScriptVersionMeta(
+                version = v.optInt("version"),
+                locked = v.optInt("locked", 0) == 1,
+                createdBy = v.sStr("created_by") ?: "",
+                createdAtLabel = if (v.optLong("created_at") > 0) dayLabel(v.optLong("created_at")) else ""
+            )
+        }
+    }
+
+    override suspend fun fetchScriptVersion(projectId: String, version: Int): ScriptDoc? {
+        val res = api.get("/owner/projects/$projectId/script/versions/$version") ?: return null
+        val script = res.optJSONObject("script") ?: return null
+        return parseScript(script)
+    }
+
+    override suspend fun requestScriptRevision(projectId: String, segmentIndex: Int, note: String): Boolean {
+        val payload = JSONObject()
+            .put("action", "script_revision")
+            .put("segment_index", segmentIndex)
+            .put("note", note)
+            .put("from", "owner_app")
+        val body = JSONObject()
+            .put("type", "generic")
+            .put("role_required", "UTM")
+            .put("payload", payload)
+        val ok = api.post("/owner/projects/$projectId/tasks", body) != null
+        if (ok) bus.bump()
+        return ok
+    }
+
+    override suspend fun segmentStreamUrl(projectId: String, segmentIndex: Int): String? =
+        api.get("/owner/projects/$projectId/segments/$segmentIndex/stream-url")
+            ?.sStr("url")?.ifBlank { null }
+
+    override suspend fun finalStreamUrl(projectId: String): String? =
+        api.get("/owner/projects/$projectId/final/stream-url")
+            ?.sStr("url")?.ifBlank { null }
 }
 
 class WorkerAgentRepository(

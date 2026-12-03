@@ -65,8 +65,10 @@ import id.kruku.app.ui.screens.HomeScreen
 import id.kruku.app.ui.screens.MainRoomScreen
 import id.kruku.app.ui.screens.NewProjectScreen
 import id.kruku.app.ui.screens.ResultsScreen
+import id.kruku.app.ui.screens.ScriptViewerScreen
 import id.kruku.app.ui.screens.SegmentDetailScreen
 import id.kruku.app.ui.screens.SettingsScreen
+import id.kruku.app.ui.screens.WatchScreen
 
 object Routes {
     const val HOME = "home"
@@ -81,6 +83,10 @@ object Routes {
     fun segment(projectId: String, index: Int) = "segment/$projectId/$index"
     const val AGENT = "agent/{agentId}"
     fun agent(agentId: String) = "agent/$agentId"
+    const val SCRIPT = "script/{projectId}?seg={seg}"
+    fun script(projectId: String, seg: Int = -1) = "script/$projectId?seg=$seg"
+    const val WATCH = "watch/{projectId}"
+    fun watch(projectId: String) = "watch/$projectId"
 }
 
 private data class Tab(
@@ -146,12 +152,13 @@ fun KruKuApp(
             { Icon(Icons.Filled.PlayCircle, contentDescription = null) })
     )
     val isTabRoute = tabs.any { it.route == currentRoute }
-    // The bottom bar also stays visible on the two header destinations
-    // (Settings and Approvals) — the owner reported it vanishing there
-    // (v0.5.1). Form/detail screens (New Project, Segment, Add Agent)
-    // keep it hidden.
-    val showBottomBar = isTabRoute ||
-        currentRoute == Routes.SETTINGS || currentRoute == Routes.APPROVALS
+    // The bottom bar belongs to the four tabs only. Settings and
+    // Approvals are pushed screens with a back arrow — v0.5.1 kept the
+    // bar visible there, but the owner reversed that (v0.6.2): with the
+    // bar shown, tapping a tab did not close those screens, which read
+    // as broken. Hidden there, they behave like every other pushed
+    // screen (Segment, Agent Profile, New Project, Add Agent).
+    val showBottomBar = isTabRoute
     // While the keyboard is open the bottom bar hides (v0.4.2): its reserved
     // height otherwise stacks on top of the IME padding and leaves the
     // Main Room command box floating far above the keyboard.
@@ -178,6 +185,8 @@ fun KruKuApp(
         Routes.ADD_AGENT -> "Tambah Agen"
         Routes.SEGMENT -> "Detail Segmen"
         Routes.AGENT -> "Profil Agen"
+        Routes.SCRIPT -> "Naskah"
+        Routes.WATCH -> "Hasil Akhir"
         else -> "KruKu"
     }
 
@@ -237,10 +246,23 @@ fun KruKuApp(
                         NavigationBarItem(
                             selected = selected,
                             onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
+                                // Tapping a tab must always land on that
+                                // tab's root: when a pushed screen is on
+                                // top (Settings, Approvals, a detail
+                                // screen), close back to the tab first.
+                                // The navigate() pattern alone left those
+                                // screens open when the tab was already
+                                // in the stack (owner report).
+                                val closedToTab = !isTabRoute &&
+                                    navController.popBackStack(tab.route, inclusive = false)
+                                if (!closedToTab) {
+                                    navController.navigate(tab.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
                                 }
                             },
                             icon = if (selected) tab.selectedIcon else tab.icon,
@@ -291,6 +313,11 @@ fun KruKuApp(
                         navController.navigate(Routes.segment(projectId, index)) {
                             launchSingleTop = true
                         }
+                    },
+                    onOpenScript = { projectId ->
+                        navController.navigate(Routes.script(projectId)) {
+                            launchSingleTop = true
+                        }
                     }
                 )
             }
@@ -300,7 +327,12 @@ fun KruKuApp(
                 SegmentDetailScreen(
                     projectRepository = projectRepository,
                     projectId = projectId,
-                    segmentIndex = index
+                    segmentIndex = index,
+                    onOpenScript = { pid, idx ->
+                        navController.navigate(Routes.script(pid, idx)) {
+                            launchSingleTop = true
+                        }
+                    }
                 )
             }
             composable(Routes.AGENT) { entry ->
@@ -328,7 +360,40 @@ fun KruKuApp(
                 )
             }
             composable(Routes.RESULTS) {
-                ResultsScreen(approvalRepository = approvalRepository)
+                ResultsScreen(
+                    approvalRepository = approvalRepository,
+                    onWatch = { projectId ->
+                        navController.navigate(Routes.watch(projectId)) {
+                            launchSingleTop = true
+                        }
+                    }
+                )
+            }
+            composable(
+                Routes.SCRIPT,
+                arguments = listOf(
+                    androidx.navigation.navArgument("seg") {
+                        type = androidx.navigation.NavType.IntType
+                        defaultValue = -1
+                    }
+                )
+            ) { entry ->
+                ScriptViewerScreen(
+                    projectRepository = projectRepository,
+                    projectId = entry.arguments?.getString("projectId") ?: "",
+                    initialSegment = entry.arguments?.getInt("seg") ?: -1,
+                    onOpenSegment = { projectId, index ->
+                        navController.navigate(Routes.segment(projectId, index)) {
+                            launchSingleTop = true
+                        }
+                    }
+                )
+            }
+            composable(Routes.WATCH) { entry ->
+                WatchScreen(
+                    projectRepository = projectRepository,
+                    projectId = entry.arguments?.getString("projectId") ?: ""
+                )
             }
             composable(Routes.SETTINGS) {
                 SettingsScreen(settings = settings, connection = connection, api = api)

@@ -30,6 +30,11 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.viewinterop.AndroidView
+import android.net.Uri
+import android.widget.MediaController
+import android.widget.VideoView
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -230,4 +235,29 @@ fun StatBlock(value: String, label: String, modifier: Modifier = Modifier) {
             maxLines = 1, overflow = TextOverflow.Ellipsis
         )
     }
+}
+
+/**
+ * Streaming video player (platform VideoView) for segment previews and
+ * final results. The URL is a short-lived signed stream URL minted by
+ * the backend, so no auth headers are needed here.
+ */
+@Composable
+fun VideoPlayer(url: String, modifier: Modifier = Modifier) {
+    AndroidView(
+        factory = { ctx ->
+            VideoView(ctx).apply {
+                val controller = MediaController(ctx)
+                controller.setAnchorView(this)
+                setMediaController(controller)
+                setVideoURI(Uri.parse(url))
+                setOnErrorListener { _, _, _ -> true }
+            }
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+            .background(Color.Black, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(12.dp))
+    )
 }

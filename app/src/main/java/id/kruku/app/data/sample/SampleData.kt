@@ -9,6 +9,8 @@ import id.kruku.app.data.model.ReportCard
 import id.kruku.app.data.model.ReportKind
 import id.kruku.app.data.model.ResultItem
 import id.kruku.app.data.model.Role
+import id.kruku.app.data.model.ScriptDoc
+import id.kruku.app.data.model.ScriptVersionMeta
 import id.kruku.app.data.model.Segment
 import id.kruku.app.data.model.SegmentStatus
 import id.kruku.app.data.model.Stage
@@ -150,6 +152,12 @@ class FakeProjectRepository : ProjectRepository {
     override suspend fun acceptSegmentAnyway(projectId: String, segmentIndex: Int) = true
     override suspend fun createProject(title: String, durationSec: Int, segmentSec: Int): String = "prj-sample"
     override suspend fun sendCommand(projectId: String, command: String) = true
+    override fun observeScript(projectId: String): Flow<ScriptDoc?> = MutableStateFlow(null)
+    override suspend fun fetchScriptVersions(projectId: String): List<ScriptVersionMeta> = emptyList()
+    override suspend fun fetchScriptVersion(projectId: String, version: Int): ScriptDoc? = null
+    override suspend fun requestScriptRevision(projectId: String, segmentIndex: Int, note: String) = true
+    override suspend fun segmentStreamUrl(projectId: String, segmentIndex: Int): String? = null
+    override suspend fun finalStreamUrl(projectId: String): String? = null
 }
 
 class FakeAgentRepository : AgentRepository {

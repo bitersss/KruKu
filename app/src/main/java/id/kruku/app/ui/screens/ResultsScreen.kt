@@ -33,7 +33,10 @@ import id.kruku.app.ui.theme.KruKuDimens
 
 /** Hasil (BLUEPRINT §7A/§9): finished videos, newest first. */
 @Composable
-fun ResultsScreen(approvalRepository: ApprovalRepository) {
+fun ResultsScreen(
+    approvalRepository: ApprovalRepository,
+    onWatch: (projectId: String) -> Unit
+) {
     val results by approvalRepository.observeResults().collectAsStateWithLifecycle(initialValue = emptyList())
 
     LazyColumn(
@@ -47,7 +50,7 @@ fun ResultsScreen(approvalRepository: ApprovalRepository) {
             item { Text("Belum ada hasil", style = MaterialTheme.typography.titleMedium) }
         }
         items(results, key = { it.id }) { result ->
-            KruKuCard {
+            KruKuCard(onClick = { onWatch(result.id) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(KruKuDimens.space12)) {
                     Box(
                         modifier = Modifier

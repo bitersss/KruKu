@@ -139,6 +139,30 @@ data class ResultItem(
     val finishedAt: String
 )
 
+/** One segment's block inside a script version (blueprint §A). */
+data class ScriptBlock(
+    val index: Int,
+    val narration: String,
+    val visual: String,
+    val onScreenText: String
+)
+
+/** A full script version: flowing document text plus per-segment blocks. */
+data class ScriptDoc(
+    val version: Int,
+    val locked: Boolean,
+    val createdBy: String,
+    val content: String,
+    val blocks: List<ScriptBlock>
+)
+
+data class ScriptVersionMeta(
+    val version: Int,
+    val locked: Boolean,
+    val createdBy: String,
+    val createdAtLabel: String
+)
+
 data class AttentionItem(
     val id: String,
     val title: String,
