@@ -22,9 +22,9 @@ object KruKuDimens {
     /** Screen edge margin — identical on every screen. */
     val screenMargin = 16.dp
 
-    /** Uniform card spec. */
+    /** Uniform card spec. Radius = MD3 medium shape token (12dp). */
     val cardPadding = 16.dp
-    val cardRadius = 16.dp
+    val cardRadius = 12.dp
     val cardSpacing = 12.dp
 
     /** Uniform list-row spec (agents, approvals, results). */

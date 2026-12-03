@@ -62,7 +62,7 @@ fun AgentsScreen(agentRepository: AgentRepository) {
                 placeholder = { Text("Cari agen") },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 singleLine = true,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
                 modifier = Modifier.fillMaxWidth()
             )
         }

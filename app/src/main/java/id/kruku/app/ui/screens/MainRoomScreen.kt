@@ -180,7 +180,7 @@ fun MainRoomScreen(
                 onValueChange = { command = it },
                 placeholder = { Text("Perintah ke agen utama") },
                 singleLine = true,
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(50),
                 modifier = Modifier.weight(1f)
             )
             IconButton(

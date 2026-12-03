@@ -57,7 +57,8 @@ fun KruKuCard(
     val colors = CardDefaults.cardColors(
         containerColor = MaterialTheme.colorScheme.surfaceContainer
     )
-    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+    // MD3 outlined-card border: outlineVariant at full strength (audit v0.4.1).
+    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     val inner = @Composable {
         Box(Modifier.padding(KruKuDimens.cardPadding)) { content() }
     }
