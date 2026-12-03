@@ -19,17 +19,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import id.kruku.app.data.model.AgentStatus
@@ -57,14 +56,39 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AddAgentScreen(agentRepository: AgentRepository, onDone: () -> Unit) {
-    val agents by agentRepository.observeAgents().collectAsState(initial = emptyList())
-    var step by remember { mutableIntStateOf(1) }
-    var selectedRole by remember { mutableStateOf<Role?>(null) }
-    var registered by remember { mutableStateOf<RegisteredAgent?>(null) }
+    val agents by agentRepository.observeAgents().collectAsStateWithLifecycle(initialValue = emptyList())
+    // Wizard progress is rememberSaveable (audit fix): the step-2 token is
+    // shown exactly once by the backend, so losing this state — rotation,
+    // process death, an ill-timed auto-lock — would strand the new agent
+    // in `pending` forever.
+    var step by rememberSaveable { mutableIntStateOf(1) }
+    var selectedRolePrefix by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedRole = Role.entries.firstOrNull { it.prefix == selectedRolePrefix }
+    var regId by rememberSaveable { mutableStateOf<String?>(null) }
+    var regRole by rememberSaveable { mutableStateOf<String?>(null) }
+    var regToken by rememberSaveable { mutableStateOf<String?>(null) }
+    val registered = if (regId != null && regToken != null) {
+        RegisteredAgent(regId!!, regRole ?: "", regToken!!)
+    } else null
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    // Copies go through the platform clipboard with the sensitive flag
+    // (Android 13+ hides the content in clipboard previews) — the token
+    // and the patrol message both carry the agent's secret (audit fix).
+    fun copySensitive(text: String) {
+        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+            as android.content.ClipboardManager
+        val data = android.content.ClipData.newPlainText("KruKu", text)
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            data.description.extras = android.os.PersistableBundle().apply {
+                putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
+        }
+        cm.setPrimaryClip(data)
+    }
 
     val commanderExists = agents.any { it.role == Role.MAIN }
     val newAgent = registered?.let { reg -> agents.firstOrNull { it.id == reg.id } }
@@ -96,11 +120,11 @@ fun AddAgentScreen(agentRepository: AgentRepository, onDone: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(KruKuDimens.space8),
                         verticalArrangement = Arrangement.spacedBy(KruKuDimens.space8)
                     ) {
-                        Role.entries.forEach { role ->
+                        Role.entries.filter { it != Role.UNKNOWN }.forEach { role ->
                             FilterChip(
                                 selected = selectedRole == role,
                                 enabled = !(role == Role.MAIN && commanderExists),
-                                onClick = { selectedRole = role },
+                                onClick = { selectedRolePrefix = role.prefix },
                                 label = { Text(role.label) }
                             )
                         }
@@ -122,7 +146,9 @@ fun AddAgentScreen(agentRepository: AgentRepository, onDone: () -> Unit) {
                             val result = agentRepository.registerAgent(role.prefix)
                             busy = false
                             if (result != null) {
-                                registered = result
+                                regId = result.id
+                                regRole = result.roleCode
+                                regToken = result.token
                                 step = 2
                             } else {
                                 failed = true
@@ -169,13 +195,13 @@ fun AddAgentScreen(agentRepository: AgentRepository, onDone: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         OutlinedButton(
-                            onClick = { clipboard.setText(AnnotatedString(reg.token)) },
+                            onClick = { copySensitive(reg.token) },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text("Salin Token")
                         }
                         OutlinedButton(
-                            onClick = { clipboard.setText(AnnotatedString(patrolMessage(reg))) },
+                            onClick = { copySensitive(patrolMessage(reg)) },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text("Salin Pesan Patroli")

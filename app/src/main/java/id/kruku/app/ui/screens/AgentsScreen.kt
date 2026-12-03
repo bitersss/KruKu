@@ -17,7 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,7 +39,7 @@ import id.kruku.app.ui.theme.KruKuDimens
  */
 @Composable
 fun AgentsScreen(agentRepository: AgentRepository, onAddAgent: () -> Unit = {}) {
-    val agents by agentRepository.observeAgents().collectAsState(initial = emptyList())
+    val agents by agentRepository.observeAgents().collectAsStateWithLifecycle(initialValue = emptyList())
     var query by remember { mutableStateOf("") }
 
     val filtered = agents.filter {
@@ -85,7 +85,7 @@ fun AgentsScreen(agentRepository: AgentRepository, onAddAgent: () -> Unit = {}) 
                                 StatusChip(agent.role.label, agent.role.color)
                             }
                             Text(
-                                "${agent.status.label} · ${agent.segmentsDone} segmen · QC ${agent.qcScore}",
+                                "${agent.status.label} · ${agent.segmentsDone} segmen · QC ${if (agent.qcScore < 0) "—" else agent.qcScore}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

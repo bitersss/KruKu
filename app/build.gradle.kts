@@ -12,8 +12,8 @@ android {
         applicationId = "id.kruku.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "0.5.0"
+        versionCode = 16
+        versionName = "0.6.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -33,7 +33,15 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // The shipped artifact is a RELEASE build from v0.6.0 on
+            // (audit fix: a debuggable build lets anyone with USB access
+            // read the app's private storage via run-as). It is signed
+            // with the same in-repo key as the debug builds so updates
+            // keep installing over the previous version; moving that key
+            // into CI secrets is a separate, owner-run step.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         // The CI artifact is a MINIFIED debug build: an unoptimized debug

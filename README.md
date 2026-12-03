@@ -1,22 +1,26 @@
-# KruKu — Native Android App (Skeleton)
+# KruKu — Native Android App
 
 Real native Android project for KruKu: **Kotlin + Jetpack Compose, Material 3 / Material You**.
-This replaces the earlier web prototype as the actual app codebase. It follows
+This is the actual app codebase (it replaced the earlier web prototype). It follows
 `../BLUEPRINT.md`, especially §9 (UI/UX) and §10 (security).
 
 ## Status
 
-- UI skeleton complete with **sample data** (clearly marked in
-  `data/sample/SampleData.kt` — representative values only, e.g. 37/100 agents,
-  one 60-segment project and one 9-segment project).
-- **Backend is NOT wired yet.** Screens depend only on repository interfaces in
-  `data/repository/Repositories.kt`; the Cloudflare Worker implementation will
-  slot in behind the same interfaces.
-- **Not compiled in the authoring environment** — no JDK/Android SDK was
-  available there. Verified by structure/XML/syntax inspection only.
-  First build on a dev machine: open in Android Studio (it can generate the
-  Gradle wrapper) or run `gradle wrapper --gradle-version 8.9` once, then
-  `./gradlew assembleDebug`.
+- **Live since v0.4.0:** screens run on the Worker-backed repositories in
+  `data/worker/WorkerBackend.kt` against the production Cloudflare backend
+  (Worker + D1 + R2). The owner key is entered once in Settings and stored
+  AES/GCM-encrypted with an Android Keystore key (v0.6.0).
+- Screens depend only on repository interfaces in
+  `data/repository/Repositories.kt`. The fakes in `data/sample/SampleData.kt`
+  remain only as a reference for the data shapes — the running app never
+  uses them.
+- **Builds run in GitHub Actions** (`.github/workflows/build-apk.yml`):
+  checkout → JDK 17 → Gradle 8.9 → `assembleRelease`. The release build is
+  R8-minified and signed with the in-repo debug keystore so every build
+  shares one signature and installs over the previous one. (A sideloaded
+  test app, not a Play Store build; moving the signing key into CI
+  secrets is a documented follow-up.)
+- Current version: see `app/build.gradle.kts` (`versionName`).
 
 ## Versions
 

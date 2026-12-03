@@ -5,7 +5,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -32,7 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -98,28 +100,25 @@ fun KruKuApp(
     approvalRepository: ApprovalRepository
 ) {
     // --- App lock gate: on open + after auto-lock only (§10) -----------------
-    val locked by lockManager.locked.collectAsState()
+    // The lock is an OVERLAY, never an early return (audit fix): returning
+    // early destroyed the whole navigation tree on every auto-lock, which
+    // reset the app to Home and — worst case — wiped the one-time agent
+    // token off the Add Agent wizard's step 2. Monotonic clock: wall-clock
+    // changes must not be able to dodge the auto-lock.
+    val locked by lockManager.locked.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> lockManager.onForegrounded(System.currentTimeMillis())
-                Lifecycle.Event.ON_STOP -> lockManager.onBackgrounded(System.currentTimeMillis())
+                Lifecycle.Event.ON_START ->
+                    lockManager.onForegrounded(android.os.SystemClock.elapsedRealtime())
+                Lifecycle.Event.ON_STOP ->
+                    lockManager.onBackgrounded(android.os.SystemClock.elapsedRealtime())
                 else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    if (locked) {
-        LockScreen(onUnlockClick = {
-            BiometricUnlocker.authenticate(
-                activity = activity,
-                onSuccess = { lockManager.unlock() },
-                onError = { /* stay locked; owner can retry */ }
-            )
-        })
-        return
     }
 
     // --- Navigation -----------------------------------------------------------
@@ -127,7 +126,7 @@ fun KruKuApp(
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
     val approvals by approvalRepository.observeApprovals()
-        .collectAsState(initial = emptyList())
+        .collectAsStateWithLifecycle(initialValue = emptyList())
 
     val tabs = listOf(
         Tab(Routes.HOME, "Beranda",
@@ -144,10 +143,27 @@ fun KruKuApp(
             { Icon(Icons.Filled.PlayCircle, contentDescription = null) })
     )
     val isTabRoute = tabs.any { it.route == currentRoute }
+    // The bottom bar also stays visible on the two header destinations
+    // (Settings and Approvals) — the owner reported it vanishing there
+    // (v0.5.1). Form/detail screens (New Project, Segment, Add Agent)
+    // keep it hidden.
+    val showBottomBar = isTabRoute ||
+        currentRoute == Routes.SETTINGS || currentRoute == Routes.APPROVALS
     // While the keyboard is open the bottom bar hides (v0.4.2): its reserved
     // height otherwise stacks on top of the IME padding and leaves the
     // Main Room command box floating far above the keyboard.
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    // FLAG_SECURE only where secrets are on screen (audit fix, scoped):
+    // while locked, and on the Add Agent wizard where one-time tokens are
+    // shown. Everywhere else screenshots keep working — the owner reports
+    // UI problems with screenshots and screen recordings.
+    val secureScreen = locked || currentRoute == Routes.ADD_AGENT
+    DisposableEffect(secureScreen) {
+        val window = activity.window
+        val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+        if (secureScreen) window.addFlags(flag) else window.clearFlags(flag)
+        onDispose { }
+    }
     val title = when (currentRoute) {
         Routes.HOME -> "KruKu"
         Routes.ROOM -> "Ruang Utama"
@@ -161,6 +177,7 @@ fun KruKuApp(
         else -> "KruKu"
     }
 
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -206,7 +223,7 @@ fun KruKuApp(
             )
         },
         bottomBar = {
-            if (isTabRoute && !imeVisible) {
+            if (showBottomBar && !imeVisible) {
                 NavigationBar(
                     containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer
                 ) {
@@ -311,6 +328,17 @@ fun KruKuApp(
                     onCreated = { navController.navigate(Routes.ROOM) }
                 )
             }
+        }
+    }
+        // Lock overlay: drawn over the (preserved) navigation tree.
+        if (locked) {
+            LockScreen(onUnlockClick = {
+                BiometricUnlocker.authenticate(
+                    activity = activity,
+                    onSuccess = { lockManager.unlock() },
+                    onError = { /* stay locked; owner can retry */ }
+                )
+            })
         }
     }
 }

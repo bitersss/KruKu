@@ -25,7 +25,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,11 +60,12 @@ fun SegmentDetailScreen(
     projectId: String,
     segmentIndex: Int
 ) {
-    val projects by projectRepository.observeProjects().collectAsState(initial = emptyList())
+    val projects by projectRepository.observeProjects().collectAsStateWithLifecycle(initialValue = emptyList())
     val project = projects.firstOrNull { it.id == projectId } ?: projects.firstOrNull()
     val segment = project?.segments?.firstOrNull { it.index == segmentIndex }
     var sheet by remember { mutableStateOf<InfoSheetData?>(null) }
     val scope = rememberCoroutineScope()
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
 
     if (project == null || segment == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -73,6 +74,7 @@ fun SegmentDetailScreen(
         return
     }
 
+    Box(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -171,21 +173,44 @@ fun SegmentDetailScreen(
             horizontalArrangement = Arrangement.spacedBy(KruKuDimens.space8)
         ) {
             Button(
-                onClick = { scope.launch { projectRepository.requestSegmentRerender(project.id, segment.index) } },
+                onClick = {
+                    scope.launch {
+                        if (!projectRepository.requestSegmentRerender(project.id, segment.index)) {
+                            snackbar.showSnackbar("Gagal — periksa koneksi backend")
+                        }
+                    }
+                },
                 modifier = Modifier.weight(1f).height(48.dp),
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
             ) { ActionLabel("Render Ulang") }
             OutlinedButton(
-                onClick = { scope.launch { projectRepository.requestSegmentReassign(project.id, segment.index) } },
+                onClick = {
+                    scope.launch {
+                        if (!projectRepository.requestSegmentReassign(project.id, segment.index)) {
+                            snackbar.showSnackbar("Gagal — periksa koneksi backend")
+                        }
+                    }
+                },
                 modifier = Modifier.weight(1f).height(48.dp),
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
             ) { ActionLabel("Alihkan") }
             OutlinedButton(
-                onClick = { scope.launch { projectRepository.acceptSegmentAnyway(project.id, segment.index) } },
+                onClick = {
+                    scope.launch {
+                        if (!projectRepository.acceptSegmentAnyway(project.id, segment.index)) {
+                            snackbar.showSnackbar("Gagal — periksa koneksi backend")
+                        }
+                    }
+                },
                 modifier = Modifier.weight(1f).height(48.dp),
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
             ) { ActionLabel("Terima Paksa") }
         }
+    }
+        androidx.compose.material3.SnackbarHost(
+            hostState = snackbar,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
     }
 
     sheet?.let { data ->
@@ -194,7 +219,11 @@ fun SegmentDetailScreen(
             onDismiss = { sheet = null },
             onAction = {
                 sheet = null
-                scope.launch { projectRepository.requestSegmentRerender(project.id, segment.index) }
+                scope.launch {
+                    if (!projectRepository.requestSegmentRerender(project.id, segment.index)) {
+                        snackbar.showSnackbar("Gagal — periksa koneksi backend")
+                    }
+                }
             }
         )
     }

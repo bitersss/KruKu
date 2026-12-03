@@ -40,14 +40,11 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Crash capture: keep the last crash's stack trace so a sideloaded
-        // test build can show WHAT failed instead of dying silently.
+        // Crash capture lives in KruKuApplication (installed once per
+        // process — installing it here too stacked a duplicate handler
+        // layer on every activity creation; audit fix). Here we only
+        // READ the recorded trace.
         val crashFile = File(filesDir, "last_crash.txt")
-        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            runCatching { crashFile.writeText(error.stackTraceToString()) }
-            previousHandler?.uncaughtException(thread, error)
-        }
         if (crashFile.exists()) {
             val trace = runCatching { crashFile.readText() }.getOrDefault("(laporan kosong)")
             setContent {

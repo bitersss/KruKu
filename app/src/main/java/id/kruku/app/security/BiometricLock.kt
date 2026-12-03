@@ -32,7 +32,9 @@ class AppLockManager(
     private val biometricEnabled: () -> Boolean,
     private val autoLockMinutes: () -> Int
 ) {
-    private val _locked = MutableStateFlow(false)
+    // Start locked when biometric is on (audit fix): starting unlocked
+    // let the app's content flash for one frame before ON_START locked it.
+    private val _locked = MutableStateFlow(biometricEnabled())
     val locked: StateFlow<Boolean> = _locked
 
     private var backgroundedAtMs: Long = 0L

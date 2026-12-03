@@ -145,16 +145,16 @@ class FakeProjectRepository : ProjectRepository {
 
     // SAMPLE behaviour: actions are accepted but only mutate local state later;
     // the Worker-backed implementation will send them to the relay.
-    override suspend fun requestSegmentRerender(projectId: String, segmentIndex: Int) = Unit
-    override suspend fun requestSegmentReassign(projectId: String, segmentIndex: Int) = Unit
-    override suspend fun acceptSegmentAnyway(projectId: String, segmentIndex: Int) = Unit
+    override suspend fun requestSegmentRerender(projectId: String, segmentIndex: Int) = true
+    override suspend fun requestSegmentReassign(projectId: String, segmentIndex: Int) = true
+    override suspend fun acceptSegmentAnyway(projectId: String, segmentIndex: Int) = true
     override suspend fun createProject(title: String, durationSec: Int, segmentSec: Int): String = "prj-sample"
-    override suspend fun sendCommand(projectId: String, command: String) = Unit
+    override suspend fun sendCommand(projectId: String, command: String) = true
 }
 
 class FakeAgentRepository : AgentRepository {
     override fun observeAgents(): Flow<List<Agent>> = MutableStateFlow(SampleData.agents)
-    override suspend fun revokeToken(agentId: String) = Unit
+    override suspend fun revokeToken(agentId: String) = true
     override suspend fun rotateToken(agentId: String) = Unit
     override suspend fun registerAgent(roleCode: String) =
         id.kruku.app.data.model.RegisteredAgent("$roleCode-099", roleCode, "token-contoh")
@@ -163,5 +163,5 @@ class FakeAgentRepository : AgentRepository {
 class FakeApprovalRepository : ApprovalRepository {
     override fun observeApprovals(): Flow<List<Approval>> = MutableStateFlow(SampleData.approvals)
     override fun observeResults(): Flow<List<ResultItem>> = MutableStateFlow(SampleData.results)
-    override suspend fun decide(approvalId: String, approved: Boolean) = Unit
+    override suspend fun decide(approvalId: String, approved: Boolean) = true
 }

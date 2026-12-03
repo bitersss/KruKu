@@ -15,7 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,8 +40,9 @@ fun NewProjectScreen(
     projectRepository: ProjectRepository,
     onCreated: () -> Unit
 ) {
-    val status by projectRepository.observeSystemStatus().collectAsState(initial = null)
+    val status by projectRepository.observeSystemStatus().collectAsStateWithLifecycle(initialValue = null)
     var title by remember { mutableStateOf("") }
+    var createFailed by remember { mutableStateOf(false) }
     var durationSec by remember { mutableIntStateOf(600) }
     var segmentSec by remember { mutableIntStateOf(10) }
     val scope = rememberCoroutineScope()
@@ -131,11 +132,21 @@ fun NewProjectScreen(
             }
         }
 
+        if (createFailed) {
+            Text(
+                "Gagal membuat proyek — periksa koneksi backend",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
         Button(
             onClick = {
                 scope.launch {
-                    projectRepository.createProject(title, durationSec, segmentSec)
-                    onCreated()
+                    val id = projectRepository.createProject(title, durationSec, segmentSec)
+                    // Only leave this screen when the project really
+                    // exists (audit fix: failure used to navigate away
+                    // as if the project had been created).
+                    if (id.isNotBlank()) onCreated() else createFailed = true
                 }
             },
             enabled = title.isNotBlank() && durationSec > 0,

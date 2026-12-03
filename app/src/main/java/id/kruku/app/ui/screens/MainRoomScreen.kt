@@ -29,7 +29,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,19 +65,21 @@ fun MainRoomScreen(
     projectRepository: ProjectRepository,
     onOpenSegment: (projectId: String, index: Int) -> Unit
 ) {
-    val projects by projectRepository.observeProjects().collectAsState(initial = emptyList())
+    val projects by projectRepository.observeProjects().collectAsStateWithLifecycle(initialValue = emptyList())
     val project = projects.firstOrNull()
     // Reports belong to the CURRENT project (v0.4.2 — this once hardcoded a
     // sample project id, so the live report list was always empty).
     val reports by projectRepository.observeReports(project?.id ?: "")
-        .collectAsState(initial = emptyList())
+        .collectAsStateWithLifecycle(initialValue = emptyList())
     var filter by remember { mutableStateOf(ReportKind.ALL) }
     var showRawLog by remember { mutableStateOf(false) }
     var command by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
 
     // imePadding: the pinned command box must ride above the keyboard
     // (adjustResize alone does not move Compose content on edge-to-edge).
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().imePadding()) {
         if (project == null) {
             // Weighted, so the command box stays pinned to the bottom even
@@ -205,9 +207,14 @@ fun MainRoomScreen(
             IconButton(
                 onClick = {
                     val text = command
-                    command = ""
                     if (project != null && text.isNotBlank()) {
-                        scope.launch { projectRepository.sendCommand(project.id, text) }
+                        scope.launch {
+                            if (projectRepository.sendCommand(project.id, text)) {
+                                command = ""
+                            } else {
+                                snackbar.showSnackbar("Gagal terkirim — periksa koneksi backend")
+                            }
+                        }
                     }
                 },
                 colors = IconButtonDefaults.filledIconButtonColors()
@@ -215,6 +222,11 @@ fun MainRoomScreen(
                 Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Kirim")
             }
         }
+    }
+        androidx.compose.material3.SnackbarHost(
+            hostState = snackbar,
+            modifier = Modifier.align(Alignment.BottomCenter).imePadding()
+        )
     }
 }
 

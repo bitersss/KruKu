@@ -1,6 +1,9 @@
 package id.kruku.app.data.worker
 
 import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import id.kruku.app.data.model.Agent
 import id.kruku.app.data.model.AgentStatus
 import id.kruku.app.data.model.Approval
@@ -39,6 +42,11 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
@@ -61,18 +69,21 @@ import kotlin.math.roundToInt
 const val KRUKU_BACKEND_URL = "https://kruku-backend.pencilmationfans.workers.dev"
 private const val POLL_MS = 20_000L
 
-/** Stores the owner key (app-private prefs). The key value itself is
- *  never logged and never leaves the device except as the Bearer header
- *  on requests to the owner's own Worker. */
+/** Stores the owner key, AES/GCM-encrypted with an Android Keystore key
+ *  (audit fix: it used to sit in plaintext SharedPreferences, readable
+ *  from any debuggable build). Legacy plaintext values are migrated to
+ *  encrypted storage on first read. The key itself is never logged and
+ *  never leaves the device except as the Bearer header on requests to
+ *  the owner's own Worker. */
 class ConnectionStore(context: Context) {
     private val prefs = context.getSharedPreferences("kruku_connection", Context.MODE_PRIVATE)
-    private val _key = MutableStateFlow(prefs.getString(KEY_OWNER, null))
+    private val _key = MutableStateFlow(loadKey())
     val keyFlow: StateFlow<String?> = _key
 
     fun currentKey(): String? = _key.value?.takeIf { it.isNotBlank() }
     fun saveKey(key: String) {
         val trimmed = key.trim()
-        prefs.edit().putString(KEY_OWNER, trimmed).apply()
+        prefs.edit().putString(KEY_OWNER, encrypt(trimmed)).apply()
         _key.value = trimmed
     }
     fun clearKey() {
@@ -80,7 +91,53 @@ class ConnectionStore(context: Context) {
         _key.value = null
     }
 
-    private companion object { const val KEY_OWNER = "owner_key" }
+    private fun loadKey(): String? {
+        val stored = prefs.getString(KEY_OWNER, null) ?: return null
+        if (!stored.startsWith(ENC_PREFIX)) {
+            // Legacy plaintext from before v0.6.0: use it, but re-store
+            // encrypted right away.
+            prefs.edit().putString(KEY_OWNER, encrypt(stored)).apply()
+            return stored
+        }
+        return decrypt(stored)
+    }
+
+    private fun keystoreKey(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        gen.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .build()
+        )
+        return gen.generateKey()
+    }
+
+    private fun encrypt(plain: String): String = runCatching {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, keystoreKey())
+        val payload = cipher.iv + cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+        ENC_PREFIX + Base64.encodeToString(payload, Base64.NO_WRAP)
+    }.getOrElse { plain } // Keystore unavailable: fall back, never crash
+
+    private fun decrypt(stored: String): String? = runCatching {
+        val raw = Base64.decode(stored.removePrefix(ENC_PREFIX), Base64.NO_WRAP)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, keystoreKey(), GCMParameterSpec(128, raw, 0, IV_BYTES))
+        String(cipher.doFinal(raw, IV_BYTES, raw.size - IV_BYTES), Charsets.UTF_8)
+    }.getOrNull()
+
+    private companion object {
+        const val KEY_OWNER = "owner_key"
+        const val KEY_ALIAS = "kruku_owner_key"
+        const val ENC_PREFIX = "enc:"
+        const val IV_BYTES = 12
+    }
 }
 
 /** Forces every polling flow to refetch immediately after a mutation. */
@@ -92,14 +149,25 @@ class RefreshBus {
 /** Minimal JSON-over-HTTPS client for the Worker (no extra dependencies). */
 class KruKuApi(private val store: ConnectionStore) {
 
-    suspend fun testConnection(): Boolean = get("/owner/stats")?.optBoolean("ok") == true
+    /** Tests the stored key — or a candidate key, so Settings can verify
+     *  BEFORE saving (audit fix: a wrong key used to be saved first and
+     *  its error message was never shown). */
+    suspend fun testConnection(candidateKey: String? = null): Boolean =
+        request("GET", "/owner/stats", null, candidateKey)
+            ?.optBoolean("ok") == true
 
-    suspend fun get(path: String): JSONObject? = request("GET", path, null)
+    suspend fun get(path: String): JSONObject? = request("GET", path, null, null)
 
-    suspend fun post(path: String, body: JSONObject): JSONObject? = request("POST", path, body)
+    suspend fun post(path: String, body: JSONObject): JSONObject? =
+        request("POST", path, body, null)
 
-    private suspend fun request(method: String, path: String, body: JSONObject?): JSONObject? {
-        val key = store.currentKey() ?: return null
+    private suspend fun request(
+        method: String,
+        path: String,
+        body: JSONObject?,
+        keyOverride: String?
+    ): JSONObject? {
+        val key = keyOverride ?: store.currentKey() ?: return null
         return withContext(Dispatchers.IO) {
             runCatching {
                 val conn = URL(KRUKU_BACKEND_URL + path).openConnection() as HttpURLConnection
@@ -130,7 +198,7 @@ class KruKuApi(private val store: ConnectionStore) {
 // ---------------------------------------------------------------------------
 
 private fun roleFromCode(code: String?): Role =
-    Role.entries.firstOrNull { it.prefix == code } ?: Role.MAIN
+    Role.entries.firstOrNull { it.prefix == code } ?: Role.UNKNOWN
 
 private fun stageFromCode(code: String?): Stage = when (code) {
     "script" -> Stage.SCRIPT
@@ -360,23 +428,36 @@ class WorkerProjectRepository(
             }
     }
 
-    override suspend fun requestSegmentRerender(projectId: String, segmentIndex: Int) {
-        // Backend-supported mechanical action: (re)opens render tasks for
-        // every queued / QC-rejected segment of the project.
-        api.post("/owner/projects/$projectId/open-render-queue", JSONObject())
-        bus.bump()
+    override suspend fun requestSegmentRerender(
+        projectId: String,
+        segmentIndex: Int
+    ): Boolean {
+        // Per-segment endpoint (added to the Worker for this fix): requeues
+        // ONLY this segment — the old call reopened the project's whole
+        // render queue, which did far more than the button promised.
+        val ok = api.post(
+            "/owner/projects/$projectId/segments/$segmentIndex/rerender", JSONObject()
+        ) != null
+        if (ok) bus.bump()
+        return ok
     }
 
-    override suspend fun requestSegmentReassign(projectId: String, segmentIndex: Int) {
-        sendOwnerTask(projectId, "segment_reassign", segmentIndex)
-    }
+    override suspend fun requestSegmentReassign(
+        projectId: String,
+        segmentIndex: Int
+    ): Boolean = sendOwnerTask(projectId, "segment_reassign", segmentIndex)
 
-    override suspend fun acceptSegmentAnyway(projectId: String, segmentIndex: Int) {
-        sendOwnerTask(projectId, "segment_accept_anyway", segmentIndex)
-    }
+    override suspend fun acceptSegmentAnyway(
+        projectId: String,
+        segmentIndex: Int
+    ): Boolean = sendOwnerTask(projectId, "segment_accept_anyway", segmentIndex)
 
     /** Owner decisions that need judgement become a task for the commander. */
-    private suspend fun sendOwnerTask(projectId: String, action: String, segmentIndex: Int) {
+    private suspend fun sendOwnerTask(
+        projectId: String,
+        action: String,
+        segmentIndex: Int
+    ): Boolean {
         val payload = JSONObject()
             .put("action", action)
             .put("segment_index", segmentIndex)
@@ -385,8 +466,9 @@ class WorkerProjectRepository(
             .put("type", "generic")
             .put("role_required", "UTM")
             .put("payload", payload)
-        api.post("/owner/projects/$projectId/tasks", body)
-        bus.bump()
+        val ok = api.post("/owner/projects/$projectId/tasks", body) != null
+        if (ok) bus.bump()
+        return ok
     }
 
     override suspend fun createProject(title: String, durationSec: Int, segmentSec: Int): String {
@@ -399,14 +481,15 @@ class WorkerProjectRepository(
         return res?.optString("project_id") ?: ""
     }
 
-    override suspend fun sendCommand(projectId: String, command: String) {
+    override suspend fun sendCommand(projectId: String, command: String): Boolean {
         val payload = JSONObject().put("command", command).put("from", "owner_app")
         val body = JSONObject()
             .put("type", "generic")
             .put("role_required", "UTM")
             .put("payload", payload)
-        api.post("/owner/projects/$projectId/tasks", body)
-        bus.bump()
+        val ok = api.post("/owner/projects/$projectId/tasks", body) != null
+        if (ok) bus.bump()
+        return ok
     }
 }
 
@@ -447,7 +530,9 @@ class WorkerAgentRepository(
                     loadPercent = 0,
                     segmentsDone = row.optInt("stats_segments_done"),
                     segmentsFailed = row.optInt("stats_segments_failed"),
-                    qcScore = if (pass + reject == 0) 100 else pass * 100 / (pass + reject),
+                    // -1 = no QC data yet; the UI renders it as "—"
+                    // instead of a flattering, unearned 100 (audit fix).
+                    qcScore = if (pass + reject == 0) -1 else pass * 100 / (pass + reject),
                     skillVersion = row.optString("skill_version")
                 )
             }
@@ -468,9 +553,10 @@ class WorkerAgentRepository(
         )
     }
 
-    override suspend fun revokeToken(agentId: String) {
-        api.post("/owner/agents/$agentId/revoke", JSONObject())
-        bus.bump()
+    override suspend fun revokeToken(agentId: String): Boolean {
+        val ok = api.post("/owner/agents/$agentId/revoke", JSONObject()) != null
+        if (ok) bus.bump()
+        return ok
     }
 
     override suspend fun rotateToken(agentId: String) {
@@ -518,9 +604,10 @@ class WorkerApprovalRepository(
 
     override fun observeResults(): Flow<List<ResultItem>> = resultsFlow
 
-    override suspend fun decide(approvalId: String, approved: Boolean) {
+    override suspend fun decide(approvalId: String, approved: Boolean): Boolean {
         val body = JSONObject().put("decision", if (approved) "approved" else "rejected")
-        api.post("/owner/approvals/$approvalId/decide", body)
-        bus.bump()
+        val ok = api.post("/owner/approvals/$approvalId/decide", body) != null
+        if (ok) bus.bump()
+        return ok
     }
 }

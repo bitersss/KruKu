@@ -1,6 +1,7 @@
 package id.kruku.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,8 +14,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import id.kruku.app.data.repository.ApprovalRepository
@@ -31,9 +33,11 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun ApprovalsScreen(approvalRepository: ApprovalRepository) {
-    val approvals by approvalRepository.observeApprovals().collectAsState(initial = emptyList())
+    val approvals by approvalRepository.observeApprovals().collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
 
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -68,14 +72,27 @@ fun ApprovalsScreen(approvalRepository: ApprovalRepository) {
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(KruKuDimens.space8)) {
                         Button(onClick = {
-                            scope.launch { approvalRepository.decide(approval.id, approved = true) }
+                            scope.launch {
+                                if (!approvalRepository.decide(approval.id, approved = true)) {
+                                    snackbar.showSnackbar("Gagal — periksa koneksi backend")
+                                }
+                            }
                         }) { Text("Setujui") }
                         OutlinedButton(onClick = {
-                            scope.launch { approvalRepository.decide(approval.id, approved = false) }
+                            scope.launch {
+                                if (!approvalRepository.decide(approval.id, approved = false)) {
+                                    snackbar.showSnackbar("Gagal — periksa koneksi backend")
+                                }
+                            }
                         }) { Text("Tolak") }
                     }
                 }
             }
         }
+    }
+        androidx.compose.material3.SnackbarHost(
+            hostState = snackbar,
+            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+        )
     }
 }

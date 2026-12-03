@@ -23,7 +23,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,10 +49,10 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun SettingsScreen(settings: SettingsRepository, connection: ConnectionStore, api: KruKuApi) {
-    val themeMode by settings.observeThemeMode().collectAsState()
-    val biometric by settings.observeBiometricEnabled().collectAsState()
-    val autoLock by settings.observeAutoLockMinutes().collectAsState()
-    val storedKey by connection.keyFlow.collectAsState()
+    val themeMode by settings.observeThemeMode().collectAsStateWithLifecycle()
+    val biometric by settings.observeBiometricEnabled().collectAsStateWithLifecycle()
+    val autoLock by settings.observeAutoLockMinutes().collectAsStateWithLifecycle()
+    val storedKey by connection.keyFlow.collectAsStateWithLifecycle()
     val systemDark = isSystemInDarkTheme()
     val darkTheme = when (themeMode) {
         ThemeMode.LIGHT -> false
@@ -166,12 +166,19 @@ fun SettingsScreen(settings: SettingsRepository, connection: ConnectionStore, ap
                     )
                     Button(
                         onClick = {
+                            // Test the CANDIDATE key first and save only
+                            // on success (audit fix: a wrong key used to
+                            // be saved immediately, and its error message
+                            // sat in a UI branch that had already flipped
+                            // away, so it was never seen).
                             testing = true
-                            connection.saveKey(keyInput)
                             scope.launch {
-                                val ok = api.testConnection()
-                                testResult = if (ok) "Terhubung ke backend KruKu"
-                                else "Gagal — kunci salah atau backend tak terjangkau"
+                                val ok = api.testConnection(keyInput.trim())
+                                if (ok) {
+                                    connection.saveKey(keyInput)
+                                } else {
+                                    testResult = "Gagal — kunci salah atau backend tak terjangkau"
+                                }
                                 testing = false
                             }
                         },

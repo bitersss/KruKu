@@ -21,7 +21,11 @@ enum class Role(val prefix: String, val label: String, val color: Color) {
     QC("QC", "QC", RoleColors.Qc),
     ASSEMBLER("RAK", "Perakit", RoleColors.Assembler),
     BACKUP("CAD", "Cadangan", RoleColors.Backup),
-    PUBLISHER("PUB", "Penerbit", RoleColors.Publisher)
+    PUBLISHER("PUB", "Penerbit", RoleColors.Publisher),
+
+    /** Fallback for role codes the app does not know yet (audit fix: an
+     *  unknown backend role must never be read as the commander). */
+    UNKNOWN("", "Tidak dikenal", RoleColors.Backup)
 }
 
 enum class AgentStatus(val label: String, val color: Color) {

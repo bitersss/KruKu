@@ -26,16 +26,18 @@ interface ProjectRepository {
     fun observeSystemStatus(): Flow<SystemStatus>
     fun observeAttention(): Flow<List<AttentionItem>>
     fun observeReports(projectId: String): Flow<List<ReportCard>>
-    suspend fun requestSegmentRerender(projectId: String, segmentIndex: Int)
-    suspend fun requestSegmentReassign(projectId: String, segmentIndex: Int)
-    suspend fun acceptSegmentAnyway(projectId: String, segmentIndex: Int)
+    // Mutations report success/failure so the UI can show an error instead
+    // of failing silently (audit fix).
+    suspend fun requestSegmentRerender(projectId: String, segmentIndex: Int): Boolean
+    suspend fun requestSegmentReassign(projectId: String, segmentIndex: Int): Boolean
+    suspend fun acceptSegmentAnyway(projectId: String, segmentIndex: Int): Boolean
     suspend fun createProject(title: String, durationSec: Int, segmentSec: Int): String
-    suspend fun sendCommand(projectId: String, command: String)
+    suspend fun sendCommand(projectId: String, command: String): Boolean
 }
 
 interface AgentRepository {
     fun observeAgents(): Flow<List<Agent>>
-    suspend fun revokeToken(agentId: String)
+    suspend fun revokeToken(agentId: String): Boolean
     suspend fun rotateToken(agentId: String)
 
     /** Registers a new agent on the backend; null on any failure. */
@@ -45,7 +47,7 @@ interface AgentRepository {
 interface ApprovalRepository {
     fun observeApprovals(): Flow<List<Approval>>
     fun observeResults(): Flow<List<ResultItem>>
-    suspend fun decide(approvalId: String, approved: Boolean)
+    suspend fun decide(approvalId: String, approved: Boolean): Boolean
 }
 
 /** Persisted owner preferences: theme mode + biometric-on-open (§9, §10). */

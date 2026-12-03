@@ -23,7 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,9 +54,9 @@ fun HomeScreen(
     onNewProject: () -> Unit,
     onOpenApprovals: () -> Unit
 ) {
-    val projects by projectRepository.observeProjects().collectAsState(initial = emptyList())
-    val status by projectRepository.observeSystemStatus().collectAsState(initial = null)
-    val attention by projectRepository.observeAttention().collectAsState(initial = emptyList())
+    val projects by projectRepository.observeProjects().collectAsStateWithLifecycle(initialValue = emptyList())
+    val status by projectRepository.observeSystemStatus().collectAsStateWithLifecycle(initialValue = null)
+    val attention by projectRepository.observeAttention().collectAsStateWithLifecycle(initialValue = emptyList())
 
     LazyColumn(
         modifier = Modifier
