@@ -58,6 +58,7 @@ import id.kruku.app.security.AppLockManager
 import id.kruku.app.security.BiometricUnlocker
 import id.kruku.app.security.LockScreen
 import id.kruku.app.ui.screens.AddAgentScreen
+import id.kruku.app.ui.screens.AgentDetailScreen
 import id.kruku.app.ui.screens.AgentsScreen
 import id.kruku.app.ui.screens.ApprovalsScreen
 import id.kruku.app.ui.screens.HomeScreen
@@ -78,6 +79,8 @@ object Routes {
     const val ADD_AGENT = "add-agent"
     const val SEGMENT = "segment/{projectId}/{index}"
     fun segment(projectId: String, index: Int) = "segment/$projectId/$index"
+    const val AGENT = "agent/{agentId}"
+    fun agent(agentId: String) = "agent/$agentId"
 }
 
 private data class Tab(
@@ -174,6 +177,7 @@ fun KruKuApp(
         Routes.NEW_PROJECT -> "Proyek Baru"
         Routes.ADD_AGENT -> "Tambah Agen"
         Routes.SEGMENT -> "Detail Segmen"
+        Routes.AGENT -> "Profil Agen"
         else -> "KruKu"
     }
 
@@ -299,11 +303,21 @@ fun KruKuApp(
                     segmentIndex = index
                 )
             }
+            composable(Routes.AGENT) { entry ->
+                AgentDetailScreen(
+                    agentRepository = agentRepository,
+                    agentId = entry.arguments?.getString("agentId") ?: "",
+                    onBack = { navController.popBackStack() }
+                )
+            }
             composable(Routes.AGENTS) {
                 AgentsScreen(
                     agentRepository = agentRepository,
                     onAddAgent = {
                         navController.navigate(Routes.ADD_AGENT) { launchSingleTop = true }
+                    },
+                    onAgentClick = { agentId ->
+                        navController.navigate(Routes.agent(agentId)) { launchSingleTop = true }
                     }
                 )
             }

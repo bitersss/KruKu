@@ -43,8 +43,13 @@ data class Agent(
     val loadPercent: Int,         // 0..100 current workload
     val segmentsDone: Int,
     val segmentsFailed: Int,
-    val qcScore: Int,             // 0..100
-    val skillVersion: String      // e.g. "render-v3"
+    val qcScore: Int,             // 0..100; -1 = no QC data yet ("—")
+    val skillVersion: String,     // e.g. "render-v3"
+    // Profile-page fields (v0.6.1), display-ready like the rest of the app.
+    val name: String = id,        // registry display name
+    val lastPatrolLabel: String = "—",
+    val memberSinceLabel: String = "—",
+    val avgRenderLabel: String = "—"
 )
 
 /**

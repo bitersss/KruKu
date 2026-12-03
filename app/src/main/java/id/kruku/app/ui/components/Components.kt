@@ -179,15 +179,19 @@ fun InfoTooltipIcon(text: String, modifier: Modifier = Modifier) {
  * replaces identity. (Uploaded / AI / preset images plug in here later.)
  */
 @Composable
-fun AgentAvatar(agent: Agent, modifier: Modifier = Modifier) {
+fun AgentAvatar(
+    agent: Agent,
+    modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = KruKuDimens.avatarSize
+) {
     val parts = agent.id.split("-")
     val initials = if (parts.size == 2) {
         "${parts[0].first()}${parts[1].trimStart('0').ifEmpty { "0" }}"
     } else agent.id.take(2)
-    Box(modifier = modifier.size(KruKuDimens.avatarSize)) {
+    Box(modifier = modifier.size(size)) {
         Box(
             modifier = Modifier
-                .size(KruKuDimens.avatarSize)
+                .size(size)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .border(KruKuDimens.avatarRingWidth, agent.role.color, CircleShape),
@@ -199,14 +203,14 @@ fun AgentAvatar(agent: Agent, modifier: Modifier = Modifier) {
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .size(14.dp)
+                .size(size * 0.32f)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceContainer),
             contentAlignment = Alignment.Center
         ) {
             Box(
                 Modifier
-                    .size(9.dp)
+                    .size(size * 0.2f)
                     .clip(CircleShape)
                     .background(agent.status.color)
             )

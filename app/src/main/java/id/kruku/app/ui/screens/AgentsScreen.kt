@@ -38,7 +38,11 @@ import id.kruku.app.ui.theme.KruKuDimens
  * load meter. No explanatory text.
  */
 @Composable
-fun AgentsScreen(agentRepository: AgentRepository, onAddAgent: () -> Unit = {}) {
+fun AgentsScreen(
+    agentRepository: AgentRepository,
+    onAddAgent: () -> Unit = {},
+    onAgentClick: (String) -> Unit = {}
+) {
     val agents by agentRepository.observeAgents().collectAsStateWithLifecycle(initialValue = emptyList())
     var query by remember { mutableStateOf("") }
 
@@ -69,7 +73,7 @@ fun AgentsScreen(agentRepository: AgentRepository, onAddAgent: () -> Unit = {}) 
         grouped.forEach { (team, members) ->
             item { SectionTitle("$team · ${members.size}") }
             items(members, key = { it.id }) { agent ->
-                KruKuCard {
+                KruKuCard(onClick = { onAgentClick(agent.id) }) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,

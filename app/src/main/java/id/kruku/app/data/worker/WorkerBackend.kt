@@ -200,6 +200,14 @@ class KruKuApi(private val store: ConnectionStore) {
 private fun roleFromCode(code: String?): Role =
     Role.entries.firstOrNull { it.prefix == code } ?: Role.UNKNOWN
 
+/** Average render time per segment for the agent profile; "—" when the
+ *  agent has never rendered. */
+private fun avgRenderLabel(count: Int, totalMs: Long): String {
+    if (count <= 0) return "—"
+    val sec = totalMs / count / 1000
+    return if (sec < 60) "±$sec dtk/segmen" else "±${sec / 60} mnt ${sec % 60} dtk/segmen"
+}
+
 private fun stageFromCode(code: String?): Stage = when (code) {
     "script" -> Stage.SCRIPT
     "design" -> Stage.DESIGN
@@ -533,7 +541,18 @@ class WorkerAgentRepository(
                     // -1 = no QC data yet; the UI renders it as "—"
                     // instead of a flattering, unearned 100 (audit fix).
                     qcScore = if (pass + reject == 0) -1 else pass * 100 / (pass + reject),
-                    skillVersion = row.optString("skill_version")
+                    skillVersion = row.optString("skill_version"),
+                    name = row.sStr("name") ?: row.optString("id"),
+                    lastPatrolLabel = row.optLong("last_patrol_at").let { ms ->
+                        if (ms <= 0) "Belum pernah" else "${dayLabel(ms)} · ${timeOfDay(ms)}"
+                    },
+                    memberSinceLabel = row.optLong("created_at").let { ms ->
+                        if (ms <= 0) "—" else dayLabel(ms)
+                    },
+                    avgRenderLabel = avgRenderLabel(
+                        row.optInt("stats_render_count"),
+                        row.optLong("stats_render_ms_total")
+                    )
                 )
             }
         }
