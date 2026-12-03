@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">KruKu</string>
+    <string name="biometric_title">Buka KruKu</string>
+    <string name="biometric_subtitle">Verifikasi untuk melanjutkan</string>
+    <string name="biometric_negative">Gunakan PIN</string>
+</resources>

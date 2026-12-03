@@ -1,0 +1,114 @@
+package id.kruku.app.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import id.kruku.app.data.repository.AgentRepository
+import id.kruku.app.ui.components.AgentAvatar
+import id.kruku.app.ui.components.KruKuCard
+import id.kruku.app.ui.components.SectionTitle
+import id.kruku.app.ui.components.StatusChip
+import id.kruku.app.ui.theme.KruKuDimens
+
+/**
+ * Agen (BLUEPRINT §9): grouped by team, search + role filter, one compact
+ * row per agent — avatar (role ring + status dot), ID, role badge, status,
+ * load meter. No explanatory text.
+ */
+@Composable
+fun AgentsScreen(agentRepository: AgentRepository) {
+    val agents by agentRepository.observeAgents().collectAsState(initial = emptyList())
+    var query by remember { mutableStateOf("") }
+
+    val filtered = agents.filter {
+        query.isBlank() || it.id.contains(query, ignoreCase = true) ||
+            it.role.label.contains(query, ignoreCase = true)
+    }
+    val grouped = filtered.groupBy { it.team }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = KruKuDimens.screenMargin),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = KruKuDimens.space16),
+        verticalArrangement = Arrangement.spacedBy(KruKuDimens.cardSpacing)
+    ) {
+        item {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Cari agen") },
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                singleLine = true,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        grouped.forEach { (team, members) ->
+            item { SectionTitle("$team · ${members.size}") }
+            items(members, key = { it.id }) { agent ->
+                KruKuCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(KruKuDimens.space12)
+                    ) {
+                        AgentAvatar(agent)
+                        Column(Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(KruKuDimens.space8)
+                            ) {
+                                Text(agent.id, style = MaterialTheme.typography.titleMedium)
+                                StatusChip(agent.role.label, agent.role.color)
+                            }
+                            Text(
+                                "${agent.status.label} · ${agent.segmentsDone} segmen · QC ${agent.qcScore}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            id.kruku.app.ui.components.KruKuProgress(
+                                agent.loadPercent / 100f,
+                                modifier = Modifier.padding(top = KruKuDimens.space4)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            // Add-agent wizard (3 steps) is a follow-up screen; entry point lives here.
+            Button(
+                onClick = { /* TODO: navigate to AddAgentWizard (BLUEPRINT §5) */ },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = KruKuDimens.space16)
+            ) {
+                Icon(Icons.Outlined.Add, contentDescription = null)
+                Text("Tambah Agen")
+            }
+        }
+    }
+}

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vector redraw of the chosen segment-grid logo: 8 rounded tiles in a 3x3
+     grid (electric blue / teal / white) with a white play triangle in the
+     centre tile, mirroring media-generation-logo-kruku-segmen concept art. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- row 1 -->
+    <path android:fillColor="#12B5A5"
+        android:pathData="M28,23 L36,23 A5,5 0 0 1 41,28 L41,36 A5,5 0 0 1 36,41 L28,41 A5,5 0 0 1 23,36 L23,28 A5,5 0 0 1 28,23 Z" />
+    <path android:fillColor="#1E6BFF"
+        android:pathData="M50,23 L58,23 A5,5 0 0 1 63,28 L63,36 A5,5 0 0 1 58,41 L50,41 A5,5 0 0 1 45,36 L45,28 A5,5 0 0 1 50,23 Z" />
+    <path android:fillColor="#12B5A5"
+        android:pathData="M72,23 L80,23 A5,5 0 0 1 85,28 L85,36 A5,5 0 0 1 80,41 L72,41 A5,5 0 0 1 67,36 L67,28 A5,5 0 0 1 72,23 Z" />
+    <!-- row 2 (centre tile is the play triangle) -->
+    <path android:fillColor="#1E6BFF"
+        android:pathData="M28,45 L36,45 A5,5 0 0 1 41,50 L41,58 A5,5 0 0 1 36,63 L28,63 A5,5 0 0 1 23,58 L23,50 A5,5 0 0 1 28,45 Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M49,45 L49,63 L66,54 Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M72,45 L80,45 A5,5 0 0 1 85,50 L85,58 A5,5 0 0 1 80,63 L72,63 A5,5 0 0 1 67,58 L67,50 A5,5 0 0 1 72,45 Z" />
+    <!-- row 3 -->
+    <path android:fillColor="#12B5A5"
+        android:pathData="M28,67 L36,67 A5,5 0 0 1 41,72 L41,80 A5,5 0 0 1 36,85 L28,85 A5,5 0 0 1 23,80 L23,72 A5,5 0 0 1 28,67 Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M50,67 L58,67 A5,5 0 0 1 63,72 L63,80 A5,5 0 0 1 58,85 L50,85 A5,5 0 0 1 45,80 L45,72 A5,5 0 0 1 50,67 Z" />
+    <path android:fillColor="#12B5A5"
+        android:pathData="M72,67 L80,67 A5,5 0 0 1 85,72 L85,80 A5,5 0 0 1 80,85 L72,85 A5,5 0 0 1 67,80 L67,72 A5,5 0 0 1 72,67 Z" />
+</vector>

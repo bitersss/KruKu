@@ -1,0 +1,95 @@
+package id.kruku.app.data.repository
+
+import android.content.Context
+import id.kruku.app.data.model.Agent
+import id.kruku.app.data.model.Approval
+import id.kruku.app.data.model.AttentionItem
+import id.kruku.app.data.model.Project
+import id.kruku.app.data.model.ReportCard
+import id.kruku.app.data.model.ResultItem
+import id.kruku.app.data.model.SystemStatus
+import id.kruku.app.ui.theme.ThemeMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/**
+ * Data-layer contracts. Screens depend ONLY on these interfaces.
+ *
+ * Today they are backed by [id.kruku.app.data.sample.FakeRepositories]
+ * (sample data). The Cloudflare workstream will add Worker-backed
+ * implementations of the same interfaces — no screen changes needed.
+ */
+interface ProjectRepository {
+    fun observeProjects(): Flow<List<Project>>
+    fun observeSystemStatus(): Flow<SystemStatus>
+    fun observeAttention(): Flow<List<AttentionItem>>
+    fun observeReports(projectId: String): Flow<List<ReportCard>>
+    suspend fun requestSegmentRerender(projectId: String, segmentIndex: Int)
+    suspend fun requestSegmentReassign(projectId: String, segmentIndex: Int)
+    suspend fun acceptSegmentAnyway(projectId: String, segmentIndex: Int)
+    suspend fun createProject(title: String, durationSec: Int, segmentSec: Int): String
+    suspend fun sendCommand(projectId: String, command: String)
+}
+
+interface AgentRepository {
+    fun observeAgents(): Flow<List<Agent>>
+    suspend fun revokeToken(agentId: String)
+    suspend fun rotateToken(agentId: String)
+}
+
+interface ApprovalRepository {
+    fun observeApprovals(): Flow<List<Approval>>
+    fun observeResults(): Flow<List<ResultItem>>
+    suspend fun decide(approvalId: String, approved: Boolean)
+}
+
+/** Persisted owner preferences: theme mode + biometric-on-open (§9, §10). */
+interface SettingsRepository {
+    fun observeThemeMode(): kotlinx.coroutines.flow.StateFlow<ThemeMode>
+    fun observeBiometricEnabled(): kotlinx.coroutines.flow.StateFlow<Boolean>
+    fun observeAutoLockMinutes(): kotlinx.coroutines.flow.StateFlow<Int>
+    fun setThemeMode(mode: ThemeMode)
+    fun setBiometricEnabled(enabled: Boolean)
+    fun setAutoLockMinutes(minutes: Int)
+}
+
+/**
+ * SharedPreferences-backed settings. Deliberately dependency-light for the
+ * skeleton; can be swapped for DataStore behind the same interface.
+ */
+class SharedPrefsSettingsRepository(context: Context) : SettingsRepository {
+    private val prefs = context.getSharedPreferences("kruku_settings", Context.MODE_PRIVATE)
+
+    private val themeMode = MutableStateFlow(readThemeMode())
+    private val biometric = MutableStateFlow(prefs.getBoolean(KEY_BIOMETRIC, true))
+    private val autoLock = MutableStateFlow(prefs.getInt(KEY_AUTOLOCK, 5))
+
+    private fun readThemeMode(): ThemeMode =
+        runCatching { ThemeMode.valueOf(prefs.getString(KEY_THEME, null) ?: "") }
+            .getOrDefault(ThemeMode.FOLLOW_SYSTEM) // blueprint default
+
+    override fun observeThemeMode(): kotlinx.coroutines.flow.StateFlow<ThemeMode> = themeMode
+    override fun observeBiometricEnabled(): kotlinx.coroutines.flow.StateFlow<Boolean> = biometric
+    override fun observeAutoLockMinutes(): kotlinx.coroutines.flow.StateFlow<Int> = autoLock
+
+    override fun setThemeMode(mode: ThemeMode) {
+        prefs.edit().putString(KEY_THEME, mode.name).apply()
+        themeMode.value = mode
+    }
+
+    override fun setBiometricEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_BIOMETRIC, enabled).apply()
+        biometric.value = enabled
+    }
+
+    override fun setAutoLockMinutes(minutes: Int) {
+        prefs.edit().putInt(KEY_AUTOLOCK, minutes).apply()
+        autoLock.value = minutes
+    }
+
+    private companion object {
+        const val KEY_THEME = "theme_mode"
+        const val KEY_BIOMETRIC = "biometric_on_open"
+        const val KEY_AUTOLOCK = "auto_lock_minutes"
+    }
+}

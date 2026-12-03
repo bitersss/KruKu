@@ -1,0 +1,134 @@
+package id.kruku.app.data.model
+
+import androidx.compose.ui.graphics.Color
+import id.kruku.app.ui.theme.RoleColors
+import id.kruku.app.ui.theme.StatusDone
+import id.kruku.app.ui.theme.StatusFailed
+import id.kruku.app.ui.theme.StatusOwner
+import id.kruku.app.ui.theme.StatusWaiting
+import id.kruku.app.ui.theme.StatusWorking
+
+/** Agent roles (BLUEPRINT §4). [prefix] builds system IDs, e.g. RND-012. */
+enum class Role(val prefix: String, val label: String, val color: Color) {
+    MAIN("UTM", "Utama", RoleColors.Main),
+    IDEA("IDE", "Ide", RoleColors.Idea),
+    SCRIPT("NSK", "Naskah", RoleColors.Script),
+    VISUAL("VIS", "Visual", RoleColors.Visual),
+    COORDINATOR("KOR", "Koordinator", RoleColors.Coordinator),
+    RENDERER("RND", "Perender", RoleColors.Renderer),
+    AUDIO("AUD", "Audio", RoleColors.Audio),
+    SUBTITLE("SUB", "Subtitle", RoleColors.Subtitle),
+    QC("QC", "QC", RoleColors.Qc),
+    ASSEMBLER("RAK", "Perakit", RoleColors.Assembler),
+    BACKUP("CAD", "Cadangan", RoleColors.Backup),
+    PUBLISHER("PUB", "Penerbit", RoleColors.Publisher)
+}
+
+enum class AgentStatus(val label: String, val color: Color) {
+    ACTIVE("Aktif", StatusDone),
+    BUSY("Sibuk", StatusWorking),
+    SLEEPING("Tidur", StatusWaiting),
+    PROBLEM("Bermasalah", StatusFailed)
+}
+
+data class Agent(
+    val id: String,               // e.g. "RND-012"
+    val role: Role,
+    val status: AgentStatus,
+    val team: String,             // e.g. "Tim Render 1"
+    val loadPercent: Int,         // 0..100 current workload
+    val segmentsDone: Int,
+    val segmentsFailed: Int,
+    val qcScore: Int,             // 0..100
+    val skillVersion: String      // e.g. "render-v3"
+)
+
+/** Project pipeline stages (BLUEPRINT §8), in order. */
+enum class Stage(val label: String) {
+    IDEA("Ide"), SCRIPT("Naskah"), DESIGN("Desain"), RENDER("Render"),
+    QC("QC"), ASSEMBLY("Rakit"), DONE("Selesai")
+}
+
+enum class SegmentStatus(val label: String, val color: Color) {
+    WAITING("Menunggu", StatusWaiting),
+    RENDERING("Dirender", StatusWorking),
+    QC_CHECK("Diperiksa QC", StatusWorking),
+    QC_PASS("Lulus QC", StatusDone),
+    QC_REJECTED("Ditolak QC", StatusFailed),
+    FAILED("Gagal", StatusFailed),
+    WAITING_OWNER("Menunggu Kamu", StatusOwner)
+}
+
+data class Segment(
+    val index: Int,                       // 1-based
+    val startSec: Int,
+    val endSec: Int,
+    val status: SegmentStatus,
+    val rendererId: String? = null,
+    val qcNote: String? = null,           // shown only inside the info sheet
+    val qcBy: String? = null,
+    val qcAt: String? = null,
+    val errorCode: String? = null
+) {
+    val durationSec: Int get() = endSec - startSec
+    val timecode: String get() = "${formatTime(startSec)}–${formatTime(endSec)}"
+    companion object {
+        fun formatTime(totalSec: Int): String = "%02d:%02d".format(totalSec / 60, totalSec % 60)
+    }
+}
+
+data class Project(
+    val id: String,
+    val title: String,
+    val durationSec: Int,
+    val segmentSec: Int,
+    val stage: Stage,
+    val segments: List<Segment>
+) {
+    /** Segment count is ALWAYS derived from duration ÷ segment length (§8.1). */
+    val segmentCount: Int get() = segments.size
+    val doneCount: Int get() = segments.count { it.status == SegmentStatus.QC_PASS }
+    val failedCount: Int get() =
+        segments.count { it.status == SegmentStatus.QC_REJECTED || it.status == SegmentStatus.FAILED }
+    val progressPercent: Int
+        get() = if (segments.isEmpty()) 0 else doneCount * 100 / segments.size
+}
+
+enum class ReportKind { ALL, IMPORTANT, FAILED, APPROVAL }
+
+data class ReportCard(
+    val id: String,
+    val agentId: String,
+    val role: Role,
+    val title: String,
+    val time: String,
+    val kind: ReportKind
+)
+
+data class Approval(
+    val id: String,
+    val title: String,
+    val source: String,   // which account/agent waits for the owner
+    val time: String
+)
+
+data class ResultItem(
+    val id: String,
+    val title: String,
+    val durationSec: Int,
+    val finishedAt: String
+)
+
+data class AttentionItem(
+    val id: String,
+    val title: String,
+    val actionLabel: String
+)
+
+data class SystemStatus(
+    val agentsActive: Int,
+    val agentsTotal: Int,
+    val patrolActive: Boolean,
+    val workersQuotaPercent: Int,
+    val r2QuotaPercent: Int
+)

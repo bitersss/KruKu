@@ -1,0 +1,255 @@
+package id.kruku.app.ui
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MeetingRoom
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.MeetingRoom
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import id.kruku.app.data.repository.AgentRepository
+import id.kruku.app.data.repository.ApprovalRepository
+import id.kruku.app.data.repository.ProjectRepository
+import id.kruku.app.data.repository.SettingsRepository
+import id.kruku.app.security.AppLockManager
+import id.kruku.app.security.BiometricUnlocker
+import id.kruku.app.security.LockScreen
+import id.kruku.app.ui.screens.AgentsScreen
+import id.kruku.app.ui.screens.ApprovalsScreen
+import id.kruku.app.ui.screens.HomeScreen
+import id.kruku.app.ui.screens.MainRoomScreen
+import id.kruku.app.ui.screens.NewProjectScreen
+import id.kruku.app.ui.screens.ResultsScreen
+import id.kruku.app.ui.screens.SegmentDetailScreen
+import id.kruku.app.ui.screens.SettingsScreen
+
+object Routes {
+    const val HOME = "home"
+    const val ROOM = "room"
+    const val AGENTS = "agents"
+    const val RESULTS = "results"
+    const val SETTINGS = "settings"
+    const val APPROVALS = "approvals"
+    const val NEW_PROJECT = "new-project"
+    const val SEGMENT = "segment/{projectId}/{index}"
+    fun segment(projectId: String, index: Int) = "segment/$projectId/$index"
+}
+
+private data class Tab(
+    val route: String,
+    val label: String,
+    val icon: @Composable () -> Unit,
+    val selectedIcon: @Composable () -> Unit
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun KruKuApp(
+    activity: FragmentActivity,
+    lockManager: AppLockManager,
+    settings: SettingsRepository,
+    projectRepository: ProjectRepository,
+    agentRepository: AgentRepository,
+    approvalRepository: ApprovalRepository
+) {
+    // --- App lock gate: on open + after auto-lock only (§10) -----------------
+    val locked by lockManager.locked.collectAsState()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> lockManager.onForegrounded(System.currentTimeMillis())
+                Lifecycle.Event.ON_STOP -> lockManager.onBackgrounded(System.currentTimeMillis())
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    if (locked) {
+        LockScreen(onUnlockClick = {
+            BiometricUnlocker.authenticate(
+                activity = activity,
+                onSuccess = { lockManager.unlock() },
+                onError = { /* stay locked; owner can retry */ }
+            )
+        })
+        return
+    }
+
+    // --- Navigation -----------------------------------------------------------
+    val navController = rememberNavController()
+    val backStack by navController.currentBackStackEntryAsState()
+    val currentRoute = backStack?.destination?.route
+    val approvals by approvalRepository.observeApprovals()
+        .collectAsState(initial = emptyList())
+
+    val tabs = listOf(
+        Tab(Routes.HOME, "Beranda",
+            { Icon(Icons.Outlined.Home, contentDescription = null) },
+            { Icon(Icons.Filled.Home, contentDescription = null) }),
+        Tab(Routes.ROOM, "Ruang",
+            { Icon(Icons.Outlined.MeetingRoom, contentDescription = null) },
+            { Icon(Icons.Filled.MeetingRoom, contentDescription = null) }),
+        Tab(Routes.AGENTS, "Agen",
+            { Icon(Icons.Outlined.Groups, contentDescription = null) },
+            { Icon(Icons.Filled.Groups, contentDescription = null) }),
+        Tab(Routes.RESULTS, "Hasil",
+            { Icon(Icons.Outlined.PlayCircle, contentDescription = null) },
+            { Icon(Icons.Filled.PlayCircle, contentDescription = null) }),
+        Tab(Routes.SETTINGS, "Pengaturan",
+            { Icon(Icons.Outlined.Settings, contentDescription = null) },
+            { Icon(Icons.Filled.Settings, contentDescription = null) })
+    )
+    val isTabRoute = tabs.any { it.route == currentRoute }
+    val title = when (currentRoute) {
+        Routes.HOME -> "KruKu"
+        Routes.ROOM -> "Ruang Utama"
+        Routes.AGENTS -> "Agen"
+        Routes.RESULTS -> "Hasil"
+        Routes.SETTINGS -> "Pengaturan"
+        Routes.APPROVALS -> "Persetujuan"
+        Routes.NEW_PROJECT -> "Proyek Baru"
+        Routes.SEGMENT -> "Detail Segmen"
+        else -> "KruKu"
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        title,
+                        style = androidx.compose.material3.MaterialTheme.typography.titleLarge
+                    )
+                },
+                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+                    containerColor = androidx.compose.material3.MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer
+                ),
+                navigationIcon = {
+                    if (!isTabRoute) {
+                        IconButton(onClick = { navController.popBackStack() }) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Kembali")
+                        }
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { navController.navigate(Routes.APPROVALS) }) {
+                        BadgedBox(badge = {
+                            if (approvals.isNotEmpty()) Badge { Text("${approvals.size}") }
+                        }) {
+                            Icon(Icons.Outlined.Notifications, contentDescription = "Persetujuan")
+                        }
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            if (isTabRoute) {
+                NavigationBar(
+                    containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer
+                ) {
+                    tabs.forEach { tab ->
+                        val selected = backStack?.destination?.hierarchy
+                            ?.any { it.route == tab.route } == true
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                navController.navigate(tab.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = if (selected) tab.selectedIcon else tab.icon,
+                            label = { Text(tab.label, maxLines = 1, softWrap = false) }
+                        )
+                    }
+                }
+            }
+        }
+    ) { padding ->
+        NavHost(
+            navController = navController,
+            startDestination = Routes.HOME,
+            modifier = Modifier.padding(padding)
+        ) {
+            composable(Routes.HOME) {
+                HomeScreen(
+                    projectRepository = projectRepository,
+                    onOpenProject = { navController.navigate(Routes.ROOM) },
+                    onNewProject = { navController.navigate(Routes.NEW_PROJECT) },
+                    onOpenApprovals = { navController.navigate(Routes.APPROVALS) }
+                )
+            }
+            composable(Routes.ROOM) {
+                MainRoomScreen(
+                    projectRepository = projectRepository,
+                    onOpenSegment = { projectId, index ->
+                        navController.navigate(Routes.segment(projectId, index))
+                    }
+                )
+            }
+            composable(Routes.SEGMENT) { entry ->
+                val projectId = entry.arguments?.getString("projectId") ?: ""
+                val index = entry.arguments?.getString("index")?.toIntOrNull() ?: 1
+                SegmentDetailScreen(
+                    projectRepository = projectRepository,
+                    projectId = projectId,
+                    segmentIndex = index
+                )
+            }
+            composable(Routes.AGENTS) {
+                AgentsScreen(agentRepository = agentRepository)
+            }
+            composable(Routes.RESULTS) {
+                ResultsScreen(approvalRepository = approvalRepository)
+            }
+            composable(Routes.SETTINGS) {
+                SettingsScreen(settings = settings)
+            }
+            composable(Routes.APPROVALS) {
+                ApprovalsScreen(approvalRepository = approvalRepository)
+            }
+            composable(Routes.NEW_PROJECT) {
+                NewProjectScreen(
+                    projectRepository = projectRepository,
+                    onCreated = { navController.navigate(Routes.ROOM) }
+                )
+            }
+        }
+    }
+}
