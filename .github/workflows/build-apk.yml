@@ -1,0 +1,42 @@
+name: Build KruKu APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Project sources travel as one zip (the connector snapshot route
+      # cannot carry binary files such as the launcher icons and the
+      # Gradle wrapper jar; the zip carries everything).
+      - name: Unpack project sources
+        run: unzip -o kruku-project.zip -d . && rm kruku-project.zip
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # The repo snapshot carries no gradle-wrapper.jar (binary files are
+      # not part of the snapshot), so Gradle 8.9 is provisioned directly.
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build debug APK
+        run: gradle assembleDebug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: KruKu-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
