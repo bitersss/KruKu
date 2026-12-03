@@ -161,8 +161,11 @@ fun KruKuApp(
     val showBottomBar = isTabRoute
     // While the keyboard is open the bottom bar hides (v0.4.2): its reserved
     // height otherwise stacks on top of the IME padding and leaves the
-    // Main Room command box floating far above the keyboard.
-    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    // Main Room command box floating far above the keyboard. The inset is
+    // read inside the bottom bar's own composition scope (v0.6.3) — at
+    // the root it recomposed the whole Scaffold + NavHost on every IME
+    // animation frame, which stuttered tab switches made right after
+    // using the Main Room command box.
     // FLAG_SECURE only where secrets are on screen (audit fix, scoped):
     // while locked, and on the Add Agent wizard where one-time tokens are
     // shown. Everywhere else screenshots keep working — the owner reports
@@ -236,6 +239,7 @@ fun KruKuApp(
             )
         },
         bottomBar = {
+            val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
             if (showBottomBar && !imeVisible) {
                 NavigationBar(
                     containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer
@@ -294,7 +298,18 @@ fun KruKuApp(
                 fadeOut(tween(120)) + slideOutHorizontally(tween(200)) { it / 4 }
             }
         ) {
-            composable(Routes.HOME) {
+            composable(
+                Routes.HOME,
+                // Tab-to-tab moves are instant — no transition effect
+                // at all (v0.6.3, owner's choice). Sliding the heaviest
+                // screen in the app (Main Room) while Home composed
+                // underneath was part of the intermittent switch
+                // stutter. Pushed screens keep the NavHost slide.
+                enterTransition = { androidx.compose.animation.EnterTransition.None },
+                exitTransition = { androidx.compose.animation.ExitTransition.None },
+                popEnterTransition = { androidx.compose.animation.EnterTransition.None },
+                popExitTransition = { androidx.compose.animation.ExitTransition.None }
+            ) {
                 HomeScreen(
                     projectRepository = projectRepository,
                     onOpenProject = { navController.navigate(Routes.ROOM) },
@@ -306,7 +321,18 @@ fun KruKuApp(
                     }
                 )
             }
-            composable(Routes.ROOM) {
+            composable(
+                Routes.ROOM,
+                // Tab-to-tab moves are instant — no transition effect
+                // at all (v0.6.3, owner's choice). Sliding the heaviest
+                // screen in the app (Main Room) while Home composed
+                // underneath was part of the intermittent switch
+                // stutter. Pushed screens keep the NavHost slide.
+                enterTransition = { androidx.compose.animation.EnterTransition.None },
+                exitTransition = { androidx.compose.animation.ExitTransition.None },
+                popEnterTransition = { androidx.compose.animation.EnterTransition.None },
+                popExitTransition = { androidx.compose.animation.ExitTransition.None }
+            ) {
                 MainRoomScreen(
                     projectRepository = projectRepository,
                     onOpenSegment = { projectId, index ->
@@ -342,7 +368,18 @@ fun KruKuApp(
                     onBack = { navController.popBackStack() }
                 )
             }
-            composable(Routes.AGENTS) {
+            composable(
+                Routes.AGENTS,
+                // Tab-to-tab moves are instant — no transition effect
+                // at all (v0.6.3, owner's choice). Sliding the heaviest
+                // screen in the app (Main Room) while Home composed
+                // underneath was part of the intermittent switch
+                // stutter. Pushed screens keep the NavHost slide.
+                enterTransition = { androidx.compose.animation.EnterTransition.None },
+                exitTransition = { androidx.compose.animation.ExitTransition.None },
+                popEnterTransition = { androidx.compose.animation.EnterTransition.None },
+                popExitTransition = { androidx.compose.animation.ExitTransition.None }
+            ) {
                 AgentsScreen(
                     agentRepository = agentRepository,
                     onAddAgent = {
@@ -359,7 +396,18 @@ fun KruKuApp(
                     onDone = { navController.popBackStack() }
                 )
             }
-            composable(Routes.RESULTS) {
+            composable(
+                Routes.RESULTS,
+                // Tab-to-tab moves are instant — no transition effect
+                // at all (v0.6.3, owner's choice). Sliding the heaviest
+                // screen in the app (Main Room) while Home composed
+                // underneath was part of the intermittent switch
+                // stutter. Pushed screens keep the NavHost slide.
+                enterTransition = { androidx.compose.animation.EnterTransition.None },
+                exitTransition = { androidx.compose.animation.ExitTransition.None },
+                popEnterTransition = { androidx.compose.animation.EnterTransition.None },
+                popExitTransition = { androidx.compose.animation.ExitTransition.None }
+            ) {
                 ResultsScreen(
                     approvalRepository = approvalRepository,
                     onWatch = { projectId ->

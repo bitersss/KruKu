@@ -289,12 +289,19 @@ private fun <T> polling(
     store: ConnectionStore,
     bus: RefreshBus,
     initial: T,
+    phaseMs: Long = 0,
     fetch: suspend () -> T?
 ): Flow<T> =
     store.keyFlow.flatMapLatest { key ->
         if (key.isNullOrBlank()) flowOf(initial)
         else bus.tick.flatMapLatest {
             flow {
+                // Staggered phases (v0.6.3): every flow used to tick on
+                // the same 20 s beat, so all fetches landed within the
+                // same few hundred ms and both visible screens rebuilt
+                // at once — if that beat hit a tab-switch animation,
+                // the switch stuttered. Each flow now starts offset.
+                if (phaseMs > 0) delay(phaseMs)
                 var last = initial
                 while (true) {
                     fetch()?.let { last = it }
@@ -325,11 +332,11 @@ class WorkerProjectRepository(
             .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
     }
     private val statusFlow: StateFlow<SystemStatus> by lazy {
-        polling(store, bus, SystemStatus(0, 0, false, 0, 0)) { fetchStatus() }
+        polling(store, bus, SystemStatus(0, 0, false, 0, 0), phaseMs = 6_000) { fetchStatus() }
             .stateIn(scope, SharingStarted.WhileSubscribed(5_000), SystemStatus(0, 0, false, 0, 0))
     }
     private val attentionFlow: StateFlow<List<AttentionItem>> by lazy {
-        polling(store, bus, emptyList()) { fetchAttention() }
+        polling(store, bus, emptyList(), phaseMs = 12_000) { fetchAttention() }
             .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
     }
     private val reportsFlows = mutableMapOf<String, StateFlow<List<ReportCard>>>()
@@ -344,7 +351,7 @@ class WorkerProjectRepository(
         if (projectId.isBlank()) return flowOf(emptyList())
         return synchronized(reportsFlows) {
             reportsFlows.getOrPut(projectId) {
-                polling(store, bus, emptyList()) { fetchReports(projectId) }
+                polling(store, bus, emptyList(), phaseMs = 3_000) { fetchReports(projectId) }
                     .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
             }
         }
@@ -582,7 +589,7 @@ class WorkerAgentRepository(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val agentsFlow: StateFlow<List<Agent>> by lazy {
-        polling(store, bus, emptyList()) { fetchAgents() }
+        polling(store, bus, emptyList(), phaseMs = 15_000) { fetchAgents() }
             .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
     }
 
@@ -666,7 +673,7 @@ class WorkerApprovalRepository(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val approvalsFlow: StateFlow<List<Approval>> by lazy {
-        polling(store, bus, emptyList()) {
+        polling(store, bus, emptyList(), phaseMs = 9_000) {
             val root = api.get("/owner/approvals") ?: return@polling null
             root.optJSONArray("approvals").objects().map { a ->
                 Approval(
@@ -679,7 +686,7 @@ class WorkerApprovalRepository(
         }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
     }
     private val resultsFlow: StateFlow<List<ResultItem>> by lazy {
-        polling(store, bus, emptyList()) {
+        polling(store, bus, emptyList(), phaseMs = 18_000) {
             val root = api.get("/owner/projects?status=done") ?: return@polling null
             root.optJSONArray("projects").objects().map { p ->
                 ResultItem(
