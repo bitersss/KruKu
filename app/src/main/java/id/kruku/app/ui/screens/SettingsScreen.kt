@@ -9,32 +9,43 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import id.kruku.app.data.repository.SettingsRepository
+import id.kruku.app.data.worker.ConnectionStore
+import id.kruku.app.data.worker.KruKuApi
 import id.kruku.app.ui.components.KruKuCard
 import id.kruku.app.ui.components.SectionTitle
 import id.kruku.app.ui.theme.KruKuDimens
 import id.kruku.app.ui.theme.ThemeMode
+import kotlinx.coroutines.launch
 
 /**
  * Pengaturan (BLUEPRINT §9, §10): theme choice (default Ikuti Sistem),
  * biometric-on-open toggle, auto-lock interval. Labels and controls only.
  */
 @Composable
-fun SettingsScreen(settings: SettingsRepository) {
+fun SettingsScreen(settings: SettingsRepository, connection: ConnectionStore, api: KruKuApi) {
     val themeMode by settings.observeThemeMode().collectAsState()
     val biometric by settings.observeBiometricEnabled().collectAsState()
     val autoLock by settings.observeAutoLockMinutes().collectAsState()
+    val storedKey by connection.keyFlow.collectAsState()
 
     Column(
         modifier = Modifier
@@ -99,6 +110,63 @@ fun SettingsScreen(settings: SettingsRepository) {
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        SectionTitle("Koneksi Backend")
+        KruKuCard {
+            Column(verticalArrangement = Arrangement.spacedBy(KruKuDimens.space12)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Status", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        if (storedKey.isNullOrBlank()) "Belum terhubung" else "Kunci tersimpan",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (storedKey.isNullOrBlank()) {
+                    var keyInput by remember { mutableStateOf("") }
+                    var testing by remember { mutableStateOf(false) }
+                    var testResult by remember { mutableStateOf<String?>(null) }
+                    val scope = rememberCoroutineScope()
+                    OutlinedTextField(
+                        value = keyInput,
+                        onValueChange = { keyInput = it; testResult = null },
+                        label = { Text("Kunci Pemilik") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            testing = true
+                            connection.saveKey(keyInput)
+                            scope.launch {
+                                val ok = api.testConnection()
+                                testResult = if (ok) "Terhubung ke backend KruKu"
+                                else "Gagal — kunci salah atau backend tak terjangkau"
+                                testing = false
+                            }
+                        },
+                        enabled = keyInput.isNotBlank() && !testing,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (testing) "Menghubungi…" else "Simpan & Uji Koneksi")
+                    }
+                    testResult?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium)
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { connection.clearKey() },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Putuskan Koneksi")
                     }
                 }
             }

@@ -19,9 +19,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import id.kruku.app.data.repository.SharedPrefsSettingsRepository
-import id.kruku.app.data.sample.FakeAgentRepository
-import id.kruku.app.data.sample.FakeApprovalRepository
-import id.kruku.app.data.sample.FakeProjectRepository
+import id.kruku.app.data.worker.ConnectionStore
+import id.kruku.app.data.worker.KruKuApi
+import id.kruku.app.data.worker.RefreshBus
+import id.kruku.app.data.worker.WorkerAgentRepository
+import id.kruku.app.data.worker.WorkerApprovalRepository
+import id.kruku.app.data.worker.WorkerProjectRepository
 import id.kruku.app.security.AppLockManager
 import id.kruku.app.ui.KruKuApp
 import id.kruku.app.ui.theme.KruKuTheme
@@ -71,9 +74,14 @@ class MainActivity : FragmentActivity() {
         }
 
         val settings = SharedPrefsSettingsRepository(applicationContext)
-        val projects = FakeProjectRepository()       // SAMPLE data — see SampleData.kt
-        val agents = FakeAgentRepository()           // SAMPLE data
-        val approvals = FakeApprovalRepository()     // SAMPLE data
+        // Live backend (v0.4.0): Worker-backed repositories. Until the owner
+        // key is entered in Settings they emit empty states — no sample data.
+        val connection = ConnectionStore(applicationContext)
+        val api = KruKuApi(connection)
+        val refreshBus = RefreshBus()
+        val projects = WorkerProjectRepository(api, connection, refreshBus)
+        val agents = WorkerAgentRepository(api, connection, refreshBus)
+        val approvals = WorkerApprovalRepository(api, connection, refreshBus)
 
         setContent {
             val themeMode by settings.observeThemeMode().collectAsState()
@@ -88,6 +96,8 @@ class MainActivity : FragmentActivity() {
                     activity = this@MainActivity,
                     lockManager = lockManager,
                     settings = settings,
+                    connection = connection,
+                    api = api,
                     projectRepository = projects,
                     agentRepository = agents,
                     approvalRepository = approvals

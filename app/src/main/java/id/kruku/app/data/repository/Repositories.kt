@@ -15,9 +15,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /**
  * Data-layer contracts. Screens depend ONLY on these interfaces.
  *
- * Today they are backed by [id.kruku.app.data.sample.FakeRepositories]
- * (sample data). The Cloudflare workstream will add Worker-backed
- * implementations of the same interfaces — no screen changes needed.
+ * Since v0.4.0 they are backed by the Worker implementations in
+ * [id.kruku.app.data.worker] (live Cloudflare backend, owner key from
+ * Settings). The sample fakes in [id.kruku.app.data.sample] remain only
+ * as a reference for the data shapes.
  */
 interface ProjectRepository {
     fun observeProjects(): Flow<List<Project>>

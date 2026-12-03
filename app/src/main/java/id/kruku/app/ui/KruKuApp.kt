@@ -43,6 +43,8 @@ import id.kruku.app.data.repository.AgentRepository
 import id.kruku.app.data.repository.ApprovalRepository
 import id.kruku.app.data.repository.ProjectRepository
 import id.kruku.app.data.repository.SettingsRepository
+import id.kruku.app.data.worker.ConnectionStore
+import id.kruku.app.data.worker.KruKuApi
 import id.kruku.app.security.AppLockManager
 import id.kruku.app.security.BiometricUnlocker
 import id.kruku.app.security.LockScreen
@@ -80,6 +82,8 @@ fun KruKuApp(
     activity: FragmentActivity,
     lockManager: AppLockManager,
     settings: SettingsRepository,
+    connection: ConnectionStore,
+    api: KruKuApi,
     projectRepository: ProjectRepository,
     agentRepository: AgentRepository,
     approvalRepository: ApprovalRepository
@@ -239,7 +243,7 @@ fun KruKuApp(
                 ResultsScreen(approvalRepository = approvalRepository)
             }
             composable(Routes.SETTINGS) {
-                SettingsScreen(settings = settings)
+                SettingsScreen(settings = settings, connection = connection, api = api)
             }
             composable(Routes.APPROVALS) {
                 ApprovalsScreen(approvalRepository = approvalRepository)
