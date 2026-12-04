@@ -10,7 +10,9 @@ import id.kruku.app.data.model.ReportCard
 import id.kruku.app.data.model.ResultItem
 import id.kruku.app.data.model.ScriptDoc
 import id.kruku.app.data.model.ScriptVersionMeta
+import id.kruku.app.data.model.Skill
 import id.kruku.app.data.model.SystemStatus
+import id.kruku.app.data.model.UsageStatus
 import id.kruku.app.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +37,8 @@ interface ProjectRepository {
     suspend fun acceptSegmentAnyway(projectId: String, segmentIndex: Int): Boolean
     suspend fun createProject(title: String, durationSec: Int, segmentSec: Int): String
     suspend fun sendCommand(projectId: String, command: String): Boolean
+    /** Real Cloudflare usage for today (v0.6.5); null until measured. */
+    fun observeUsage(): Flow<UsageStatus?>
     // Script viewer (blueprint §A) + preview player support.
     fun observeScript(projectId: String): Flow<ScriptDoc?>
     suspend fun fetchScriptVersions(projectId: String): List<ScriptVersionMeta>
@@ -51,6 +55,23 @@ interface AgentRepository {
 
     /** Registers a new agent on the backend; null on any failure. */
     suspend fun registerAgent(roleCode: String): RegisteredAgent?
+
+    /** PATCHes registry fields (name, team, skill_version, avatar_kind,
+     *  avatar_ref — the backend whitelist). True on success (v0.6.5). */
+    suspend fun updateAgent(agentId: String, fields: Map<String, String>): Boolean
+
+    /** Uploads the owner's avatar image for an agent (v0.6.5). */
+    suspend fun uploadAvatar(agentId: String, bytes: ByteArray, contentType: String): Boolean
+
+    /** Downloads an agent's uploaded avatar image bytes (v0.6.5). */
+    suspend fun fetchAvatarBytes(agentId: String): ByteArray?
+}
+
+/** Skill catalog management (v0.6.5, blueprint module C). */
+interface SkillRepository {
+    fun observeSkills(): Flow<List<Skill>>
+    suspend fun saveSkill(roleCode: String, name: String, version: String, notes: String): Boolean
+    suspend fun deleteSkill(skillId: String): Boolean
 }
 
 interface ApprovalRepository {
@@ -67,6 +88,11 @@ interface SettingsRepository {
     fun setThemeMode(mode: ThemeMode)
     fun setBiometricEnabled(enabled: Boolean)
     fun setAutoLockMinutes(minutes: Int)
+    // Push notifications via FCM (v0.6.5): on/off only — the device
+    // token itself is managed by Firebase and registered with the
+    // backend, never stored in plain preferences.
+    fun observePushEnabled(): kotlinx.coroutines.flow.StateFlow<Boolean>
+    fun setPushEnabled(enabled: Boolean)
 }
 
 /**
@@ -79,6 +105,7 @@ class SharedPrefsSettingsRepository(context: Context) : SettingsRepository {
     private val themeMode = MutableStateFlow(readThemeMode())
     private val biometric = MutableStateFlow(prefs.getBoolean(KEY_BIOMETRIC, true))
     private val autoLock = MutableStateFlow(prefs.getInt(KEY_AUTOLOCK, 5))
+    private val pushEnabled = MutableStateFlow(prefs.getBoolean(KEY_PUSH, false))
 
     private fun readThemeMode(): ThemeMode =
         runCatching { ThemeMode.valueOf(prefs.getString(KEY_THEME, null) ?: "") }
@@ -103,9 +130,17 @@ class SharedPrefsSettingsRepository(context: Context) : SettingsRepository {
         autoLock.value = minutes
     }
 
+    override fun observePushEnabled(): kotlinx.coroutines.flow.StateFlow<Boolean> = pushEnabled
+
+    override fun setPushEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PUSH, enabled).apply()
+        pushEnabled.value = enabled
+    }
+
     private companion object {
         const val KEY_THEME = "theme_mode"
         const val KEY_BIOMETRIC = "biometric_on_open"
         const val KEY_AUTOLOCK = "auto_lock_minutes"
+        const val KEY_PUSH = "push_enabled"
     }
 }

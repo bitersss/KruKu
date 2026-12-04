@@ -41,7 +41,8 @@ import id.kruku.app.ui.theme.KruKuDimens
 fun AgentsScreen(
     agentRepository: AgentRepository,
     onAddAgent: () -> Unit = {},
-    onAgentClick: (String) -> Unit = {}
+    onAgentClick: (String) -> Unit = {},
+    onOpenSkills: () -> Unit = {}
 ) {
     val agents by agentRepository.observeAgents().collectAsStateWithLifecycle(initialValue = emptyList())
     var query by remember { mutableStateOf("") }
@@ -108,14 +109,20 @@ fun AgentsScreen(
             }
         }
         item {
-            Button(
-                onClick = onAddAgent,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = KruKuDimens.space16)
-            ) {
-                Icon(Icons.Outlined.Add, contentDescription = null)
-                Text("Tambah Agen")
+            Column(verticalArrangement = Arrangement.spacedBy(KruKuDimens.space8)) {
+                Button(
+                    onClick = onAddAgent,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Outlined.Add, contentDescription = null)
+                    Text("Tambah Agen")
+                }
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onOpenSkills,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = KruKuDimens.space16)
+                ) { Text("Kelola Skill") }
             }
         }
     }

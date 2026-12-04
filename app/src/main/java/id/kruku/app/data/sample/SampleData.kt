@@ -158,6 +158,8 @@ class FakeProjectRepository : ProjectRepository {
     override suspend fun requestScriptRevision(projectId: String, segmentIndex: Int, note: String) = true
     override suspend fun segmentStreamUrl(projectId: String, segmentIndex: Int): String? = null
     override suspend fun finalStreamUrl(projectId: String): String? = null
+    override fun observeUsage(): Flow<id.kruku.app.data.model.UsageStatus?> =
+        MutableStateFlow(null)
 }
 
 class FakeAgentRepository : AgentRepository {
@@ -166,6 +168,9 @@ class FakeAgentRepository : AgentRepository {
     override suspend fun rotateToken(agentId: String) = Unit
     override suspend fun registerAgent(roleCode: String) =
         id.kruku.app.data.model.RegisteredAgent("$roleCode-099", roleCode, "token-contoh")
+    override suspend fun updateAgent(agentId: String, fields: Map<String, String>) = true
+    override suspend fun uploadAvatar(agentId: String, bytes: ByteArray, contentType: String) = true
+    override suspend fun fetchAvatarBytes(agentId: String): ByteArray? = null
 }
 
 class FakeApprovalRepository : ApprovalRepository {

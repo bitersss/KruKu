@@ -25,8 +25,11 @@ import id.kruku.app.data.worker.RefreshBus
 import id.kruku.app.data.worker.WorkerAgentRepository
 import id.kruku.app.data.worker.WorkerApprovalRepository
 import id.kruku.app.data.worker.WorkerProjectRepository
+import id.kruku.app.data.worker.WorkerSkillRepository
 import id.kruku.app.security.AppLockManager
 import id.kruku.app.ui.KruKuApp
+import id.kruku.app.ui.components.AvatarImageStore
+import kotlinx.coroutines.launch
 import id.kruku.app.ui.theme.KruKuTheme
 import java.io.File
 
@@ -79,6 +82,26 @@ class MainActivity : FragmentActivity() {
         val projects = WorkerProjectRepository(api, connection, refreshBus)
         val agents = WorkerAgentRepository(api, connection, refreshBus)
         val approvals = WorkerApprovalRepository(api, connection, refreshBus)
+        val skills = WorkerSkillRepository(api, connection, refreshBus)
+        // Uploaded agent avatars load through the agent repository (v0.6.5).
+        AvatarImageStore.fetcher = { agentId -> agents.fetchAvatarBytes(agentId) }
+        // Push (FCM): refresh the device-token registration on open —
+        // tokens rotate, and the backend must hold the current one.
+        if (settings.observePushEnabled().value) {
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                val token = runCatching {
+                    com.google.android.gms.tasks.Tasks.await(
+                        com.google.firebase.messaging.FirebaseMessaging.getInstance().token
+                    )
+                }.getOrNull()
+                if (!token.isNullOrBlank()) {
+                    api.post(
+                        "/owner/push/register",
+                        org.json.JSONObject().put("token", token)
+                    )
+                }
+            }
+        }
 
         setContent {
             val themeMode by settings.observeThemeMode().collectAsState()
@@ -97,7 +120,8 @@ class MainActivity : FragmentActivity() {
                     api = api,
                     projectRepository = projects,
                     agentRepository = agents,
-                    approvalRepository = approvals
+                    approvalRepository = approvals,
+                    skillRepository = skills
                 )
             }
         }

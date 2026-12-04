@@ -1,6 +1,19 @@
 package id.kruku.app.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import com.google.android.gms.tasks.Tasks
+import com.google.firebase.messaging.FirebaseMessaging
+import id.kruku.app.ui.components.InfoTooltipIcon
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,6 +66,34 @@ fun SettingsScreen(settings: SettingsRepository, connection: ConnectionStore, ap
     val biometric by settings.observeBiometricEnabled().collectAsStateWithLifecycle()
     val autoLock by settings.observeAutoLockMinutes().collectAsStateWithLifecycle()
     val storedKey by connection.keyFlow.collectAsStateWithLifecycle()
+    val pushEnabled by settings.observePushEnabled().collectAsStateWithLifecycle()
+    val pushContext = LocalContext.current
+    val pushScope = rememberCoroutineScope()
+
+    fun enablePush() {
+        settings.setPushEnabled(true)
+        pushScope.launch {
+            val token = withContext(Dispatchers.IO) {
+                runCatching { Tasks.await(FirebaseMessaging.getInstance().token) }.getOrNull()
+            }
+            if (!token.isNullOrBlank()) {
+                api.post("/owner/push/register", JSONObject().put("token", token))
+            }
+        }
+    }
+
+    fun disablePush() {
+        settings.setPushEnabled(false)
+        pushScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching { FirebaseMessaging.getInstance().deleteToken() }
+            }
+            api.post("/owner/push/register", JSONObject().put("token", ""))
+        }
+    }
+    val pushPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> if (granted) enablePush() }
     val systemDark = isSystemInDarkTheme()
     val darkTheme = when (themeMode) {
         ThemeMode.LIGHT -> false
@@ -134,6 +175,38 @@ fun SettingsScreen(settings: SettingsRepository, connection: ConnectionStore, ap
                         }
                     }
                 }
+            }
+        }
+
+        SectionTitle("Notifikasi")
+        KruKuCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Notifikasi push", style = MaterialTheme.typography.bodyLarge)
+                    InfoTooltipIcon("Pemberitahuan persetujuan menunggu dan proyek selesai, juga saat aplikasi tertutup.")
+                }
+                Switch(
+                    checked = pushEnabled,
+                    onCheckedChange = { on ->
+                        if (on) {
+                            val needsPermission = Build.VERSION.SDK_INT >= 33 &&
+                                ContextCompat.checkSelfPermission(
+                                    pushContext, Manifest.permission.POST_NOTIFICATIONS
+                                ) != PackageManager.PERMISSION_GRANTED
+                            if (needsPermission) {
+                                pushPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                enablePush()
+                            }
+                        } else {
+                            disablePush()
+                        }
+                    }
+                )
             }
         }
 

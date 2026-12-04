@@ -52,6 +52,7 @@ import id.kruku.app.data.repository.AgentRepository
 import id.kruku.app.data.repository.ApprovalRepository
 import id.kruku.app.data.repository.ProjectRepository
 import id.kruku.app.data.repository.SettingsRepository
+import id.kruku.app.data.repository.SkillRepository
 import id.kruku.app.data.worker.ConnectionStore
 import id.kruku.app.data.worker.KruKuApi
 import id.kruku.app.security.AppLockManager
@@ -68,6 +69,7 @@ import id.kruku.app.ui.screens.ResultsScreen
 import id.kruku.app.ui.screens.ScriptViewerScreen
 import id.kruku.app.ui.screens.SegmentDetailScreen
 import id.kruku.app.ui.screens.SettingsScreen
+import id.kruku.app.ui.screens.SkillsScreen
 import id.kruku.app.ui.screens.WatchScreen
 
 object Routes {
@@ -77,6 +79,7 @@ object Routes {
     const val RESULTS = "results"
     const val SETTINGS = "settings"
     const val APPROVALS = "approvals"
+    const val SKILLS = "skills"
     const val NEW_PROJECT = "new-project"
     const val ADD_AGENT = "add-agent"
     const val SEGMENT = "segment/{projectId}/{index}"
@@ -106,7 +109,8 @@ fun KruKuApp(
     api: KruKuApi,
     projectRepository: ProjectRepository,
     agentRepository: AgentRepository,
-    approvalRepository: ApprovalRepository
+    approvalRepository: ApprovalRepository,
+    skillRepository: SkillRepository
 ) {
     // --- App lock gate: on open + after auto-lock only (§10) -----------------
     // The lock is an OVERLAY, never an early return (audit fix): returning
@@ -184,6 +188,7 @@ fun KruKuApp(
         Routes.RESULTS -> "Hasil"
         Routes.SETTINGS -> "Pengaturan"
         Routes.APPROVALS -> "Persetujuan"
+        Routes.SKILLS -> "Skill"
         Routes.NEW_PROJECT -> "Proyek Baru"
         Routes.ADD_AGENT -> "Tambah Agen"
         Routes.SEGMENT -> "Detail Segmen"
@@ -364,9 +369,13 @@ fun KruKuApp(
             composable(Routes.AGENT) { entry ->
                 AgentDetailScreen(
                     agentRepository = agentRepository,
+                    skillRepository = skillRepository,
                     agentId = entry.arguments?.getString("agentId") ?: "",
                     onBack = { navController.popBackStack() }
                 )
+            }
+            composable(Routes.SKILLS) {
+                SkillsScreen(skillRepository = skillRepository)
             }
             composable(
                 Routes.AGENTS,
@@ -387,6 +396,9 @@ fun KruKuApp(
                     },
                     onAgentClick = { agentId ->
                         navController.navigate(Routes.agent(agentId)) { launchSingleTop = true }
+                    },
+                    onOpenSkills = {
+                        navController.navigate(Routes.SKILLS) { launchSingleTop = true }
                     }
                 )
             }

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "999244357654",
+    "project_id": "krukuapps",
+    "storage_bucket": "krukuapps.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:999244357654:android:dd188d6c12a92c8a8f5537",
+        "android_client_info": {
+          "package_name": "id.kruku.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyALjh-ufwHIj25nWvg1Y7TFgy_wwbJaEu8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

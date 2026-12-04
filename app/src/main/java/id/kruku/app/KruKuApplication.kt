@@ -1,6 +1,7 @@
 package id.kruku.app
 
 import android.app.Application
+import id.kruku.app.push.KruKuFirebaseService
 import java.io.File
 
 /**
@@ -11,6 +12,9 @@ import java.io.File
 class KruKuApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        // The FCM alert channel must exist before the system displays a
+        // notification for a message that arrives with the app killed.
+        KruKuFirebaseService.ensureChannels(this)
         val crashFile = File(filesDir, "last_crash.txt")
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->

@@ -49,8 +49,43 @@ data class Agent(
     val name: String = id,        // registry display name
     val lastPatrolLabel: String = "—",
     val memberSinceLabel: String = "—",
-    val avgRenderLabel: String = "—"
+    val avgRenderLabel: String = "—",
+    // Avatar source (v0.6.5): "auto" (initials), "preset" (avatarRef =
+    // preset id), "upload" (avatarRef = R2 key of the owner's image).
+    val avatarKind: String = "auto",
+    val avatarRef: String = ""
 )
+
+/** One catalogued skill (v0.6.5, Skill Management): a named, versioned
+ *  capability for one role. Agents carry a skill_version string; the
+ *  catalog is where the owner defines what those versions are. */
+data class Skill(
+    val id: String,
+    val role: Role,
+    val roleCode: String,
+    val name: String,
+    val version: String,
+    val notes: String
+)
+
+/** Real backend-measured Cloudflare usage for today (v0.6.5), replacing
+ *  the dummy 0% quota meters. Limits are the free-tier daily ceilings. */
+data class UsageStatus(
+    val workerRequests: Int,
+    val workerLimit: Int,
+    val d1Writes: Int,
+    val d1WritesLimit: Int,
+    val r2Bytes: Long,
+    val r2LimitBytes: Long
+) {
+    val workerPercent: Int
+        get() = if (workerLimit <= 0) 0 else (workerRequests * 100 / workerLimit).coerceIn(0, 100)
+    val d1WritesPercent: Int
+        get() = if (d1WritesLimit <= 0) 0 else (d1Writes * 100 / d1WritesLimit).coerceIn(0, 100)
+    val r2Percent: Int
+        get() = if (r2LimitBytes <= 0) 0
+        else (r2Bytes * 100 / r2LimitBytes).toInt().coerceIn(0, 100)
+}
 
 /**
  * Result of registering a new agent (Add Agent wizard). The raw token is

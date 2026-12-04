@@ -29,9 +29,25 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import android.graphics.BitmapFactory
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -184,10 +200,148 @@ fun InfoTooltipIcon(text: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** Built-in avatar presets (v0.6.5): (id, label). Drawn geometrically in
+ *  the agent's role colour — no image assets, no APK weight. */
+val AvatarPresets: List<Pair<String, String>> = listOf(
+    "segitiga" to "Segitiga",
+    "orbit" to "Orbit",
+    "gelombang" to "Gelombang",
+    "kisi" to "Kisi",
+    "bintang" to "Bintang",
+    "petir" to "Petir",
+    "garis" to "Garis",
+    "cincin" to "Cincin"
+)
+
+/** Geometric preset artwork, drawn inside the avatar circle. */
+@Composable
+fun AvatarPresetArt(presetId: String, color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+        val cy = h / 2f
+        when (presetId) {
+            "orbit" -> {
+                drawCircle(color, radius = w * 0.36f, center = Offset(cx, cy), style = Stroke(width = w * 0.07f))
+                drawCircle(color.copy(alpha = 0.6f), radius = w * 0.21f, center = Offset(cx, cy), style = Stroke(width = w * 0.06f))
+                drawCircle(color, radius = w * 0.085f, center = Offset(cx, cy))
+            }
+            "kisi" -> {
+                for (i in 0..2) for (j in 0..2) {
+                    drawCircle(
+                        color.copy(alpha = if ((i + j) % 2 == 0) 1f else 0.5f),
+                        radius = w * 0.09f,
+                        center = Offset(w * (0.26f + 0.24f * i), h * (0.26f + 0.24f * j))
+                    )
+                }
+            }
+            "gelombang" -> {
+                for (k in 0..2) {
+                    val y0 = h * (0.32f + 0.18f * k)
+                    val path = Path().apply {
+                        moveTo(w * 0.10f, y0)
+                        cubicTo(w * 0.35f, y0 - h * 0.17f, w * 0.65f, y0 + h * 0.17f, w * 0.90f, y0)
+                    }
+                    drawPath(path, color.copy(alpha = 1f - k * 0.25f), style = Stroke(width = w * 0.065f, cap = StrokeCap.Round))
+                }
+            }
+            "bintang" -> {
+                val path = Path()
+                for (i in 0 until 10) {
+                    val r = if (i % 2 == 0) w * 0.38f else w * 0.16f
+                    val a = -Math.PI / 2 + i * Math.PI / 5
+                    val x = cx + (r * cos(a)).toFloat()
+                    val y = cy + (r * sin(a)).toFloat()
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                path.close()
+                drawPath(path, color)
+            }
+            "petir" -> {
+                val path = Path().apply {
+                    moveTo(w * 0.56f, h * 0.10f)
+                    lineTo(w * 0.26f, h * 0.54f)
+                    lineTo(w * 0.46f, h * 0.54f)
+                    lineTo(w * 0.40f, h * 0.90f)
+                    lineTo(w * 0.74f, h * 0.42f)
+                    lineTo(w * 0.53f, h * 0.42f)
+                    close()
+                }
+                drawPath(path, color)
+            }
+            "segitiga" -> {
+                val path = Path().apply {
+                    moveTo(w * 0.32f, h * 0.24f)
+                    lineTo(w * 0.32f, h * 0.76f)
+                    lineTo(w * 0.76f, h * 0.50f)
+                    close()
+                }
+                drawPath(path, color)
+            }
+            "garis" -> {
+                for (k in -1..3) {
+                    drawLine(
+                        color.copy(alpha = 0.85f),
+                        start = Offset(w * 0.22f * k, h * 1.02f),
+                        end = Offset(w * 0.22f * k + w * 0.5f, -h * 0.02f),
+                        strokeWidth = w * 0.075f
+                    )
+                }
+            }
+            else -> { // "cincin"
+                drawCircle(color, radius = w * 0.33f, center = Offset(cx, cy), style = Stroke(width = w * 0.09f))
+                drawCircle(color, radius = w * 0.10f, center = Offset(cx, cy))
+            }
+        }
+    }
+}
+
 /**
- * Agent avatar (BLUEPRINT §9): auto-generated initials from the agent ID,
- * ALWAYS with the role-colour ring and the status dot — the avatar never
- * replaces identity. (Uploaded / AI / preset images plug in here later.)
+ * Uploaded-avatar image loading (v0.6.5). AgentAvatar is pure UI, so the
+ * byte fetcher is registered once by MainActivity and decoded bitmaps are
+ * cached here, keyed by agent + avatar reference. A re-upload invalidates
+ * the agent's entries and bumps [generation] so visible avatars reload.
+ */
+object AvatarImageStore {
+    @Volatile
+    var fetcher: (suspend (String) -> ByteArray?)? = null
+    val generation = MutableStateFlow(0)
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, ImageBitmap>()
+
+    fun cached(key: String): ImageBitmap? = cache[key]
+
+    suspend fun load(key: String, agentId: String): ImageBitmap? {
+        cache[key]?.let { return it }
+        val bytes = fetcher?.invoke(agentId) ?: return null
+        val bitmap = runCatching {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        }.getOrNull()
+        if (bitmap != null) cache[key] = bitmap
+        return bitmap
+    }
+
+    fun invalidate(agentId: String) {
+        cache.keys.removeIf { it.startsWith("$agentId|") }
+        generation.value += 1
+    }
+}
+
+@Composable
+fun rememberAvatarBitmap(agent: Agent): ImageBitmap? {
+    val gen by AvatarImageStore.generation.collectAsState()
+    val key = "${agent.id}|${agent.avatarRef}"
+    val state = produceState<ImageBitmap?>(AvatarImageStore.cached(key), key, gen) {
+        if (value == null) value = AvatarImageStore.load(key, agent.id)
+    }
+    return state.value
+}
+
+/**
+ * Agent avatar (BLUEPRINT §9): the picture comes from the agent's avatar
+ * source — uploaded image, built-in preset, or auto-generated initials
+ * from the agent ID — ALWAYS with the role-colour ring and the status
+ * dot: the avatar never replaces identity.
  */
 @Composable
 fun AgentAvatar(
@@ -208,7 +362,27 @@ fun AgentAvatar(
                 .border(KruKuDimens.avatarRingWidth, agent.role.color, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Text(initials, style = MaterialTheme.typography.labelLarge)
+            when (agent.avatarKind) {
+                "upload" -> {
+                    val bitmap = rememberAvatarBitmap(agent)
+                    if (bitmap != null) {
+                        Image(
+                            bitmap = bitmap,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(size).clip(CircleShape)
+                        )
+                    } else {
+                        Text(initials, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+                "preset" -> AvatarPresetArt(
+                    presetId = agent.avatarRef,
+                    color = agent.role.color,
+                    modifier = Modifier.size(size * 0.78f)
+                )
+                else -> Text(initials, style = MaterialTheme.typography.labelLarge)
+            }
         }
         // Status dot: surface-coloured halo with the status colour centred.
         Box(

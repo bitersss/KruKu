@@ -19,11 +19,14 @@ import id.kruku.app.data.model.ScriptDoc
 import id.kruku.app.data.model.ScriptVersionMeta
 import id.kruku.app.data.model.Segment
 import id.kruku.app.data.model.SegmentStatus
+import id.kruku.app.data.model.Skill
 import id.kruku.app.data.model.Stage
 import id.kruku.app.data.model.SystemStatus
+import id.kruku.app.data.model.UsageStatus
 import id.kruku.app.data.repository.AgentRepository
 import id.kruku.app.data.repository.ApprovalRepository
 import id.kruku.app.data.repository.ProjectRepository
+import id.kruku.app.data.repository.SkillRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -163,6 +166,49 @@ class KruKuApi(private val store: ConnectionStore) {
 
     suspend fun post(path: String, body: JSONObject): JSONObject? =
         request("POST", path, body, null)
+
+    suspend fun patch(path: String, body: JSONObject): JSONObject? =
+        request("PATCH", path, body, null)
+
+    suspend fun delete(path: String): JSONObject? = request("DELETE", path, null, null)
+
+    /** Raw byte upload (agent avatar image, v0.6.5). True on HTTP 2xx. */
+    suspend fun putBytes(path: String, bytes: ByteArray, contentType: String): Boolean {
+        val key = store.currentKey() ?: return false
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val conn = URL(KRUKU_BACKEND_URL + path).openConnection() as HttpURLConnection
+                conn.requestMethod = "PUT"
+                conn.connectTimeout = 10_000
+                conn.readTimeout = 30_000
+                conn.setRequestProperty("Authorization", "Bearer $key")
+                conn.setRequestProperty("Content-Type", contentType)
+                conn.doOutput = true
+                conn.outputStream.use { it.write(bytes) }
+                val ok = conn.responseCode in 200..299
+                conn.disconnect()
+                ok
+            }.getOrDefault(false)
+        }
+    }
+
+    /** Raw byte download (agent avatar image, v0.6.5). Null on any failure. */
+    suspend fun getBytes(path: String): ByteArray? {
+        val key = store.currentKey() ?: return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val conn = URL(KRUKU_BACKEND_URL + path).openConnection() as HttpURLConnection
+                conn.requestMethod = "GET"
+                conn.connectTimeout = 10_000
+                conn.readTimeout = 30_000
+                conn.setRequestProperty("Authorization", "Bearer $key")
+                val code = conn.responseCode
+                val bytes = if (code in 200..299) conn.inputStream.use { it.readBytes() } else null
+                conn.disconnect()
+                bytes
+            }.getOrNull()
+        }
+    }
 
     private suspend fun request(
         method: String,
@@ -338,6 +384,25 @@ class WorkerProjectRepository(
     private val attentionFlow: StateFlow<List<AttentionItem>> by lazy {
         polling(store, bus, emptyList(), phaseMs = 12_000) { fetchAttention() }
             .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }
+    private val usageFlow: StateFlow<UsageStatus?> by lazy {
+        polling(store, bus, null, phaseMs = 21_000) { fetchUsage() }
+            .stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
+    }
+
+    override fun observeUsage(): Flow<UsageStatus?> = usageFlow
+
+    private suspend fun fetchUsage(): UsageStatus? {
+        val root = api.get("/owner/usage") ?: return null
+        val limits = root.optJSONObject("limits")
+        return UsageStatus(
+            workerRequests = root.optInt("worker_requests"),
+            workerLimit = limits?.optInt("worker_requests", 100_000) ?: 100_000,
+            d1Writes = root.optInt("d1_writes"),
+            d1WritesLimit = limits?.optInt("d1_writes", 100_000) ?: 100_000,
+            r2Bytes = root.optLong("r2_bytes"),
+            r2LimitBytes = limits?.optLong("r2_bytes", 10_737_418_240L) ?: 10_737_418_240L
+        )
     }
     private val reportsFlows = mutableMapOf<String, StateFlow<List<ReportCard>>>()
 
@@ -632,7 +697,9 @@ class WorkerAgentRepository(
                     avgRenderLabel = avgRenderLabel(
                         row.optInt("stats_render_count"),
                         row.optLong("stats_render_ms_total")
-                    )
+                    ),
+                    avatarKind = row.sStr("avatar_kind") ?: "auto",
+                    avatarRef = row.sStr("avatar_ref") ?: ""
                 )
             }
         }
@@ -662,6 +729,79 @@ class WorkerAgentRepository(
         // Deliberately not wired: a token rotated from the app would strand
         // the agent (its own copy stops working). Rotation is paired with
         // re-onboarding by the commander instead.
+    }
+
+    override suspend fun updateAgent(agentId: String, fields: Map<String, String>): Boolean {
+        val body = JSONObject()
+        fields.forEach { (k, v) -> body.put(k, v) }
+        val ok = api.patch("/owner/agents/$agentId", body) != null
+        if (ok) bus.bump()
+        return ok
+    }
+
+    override suspend fun uploadAvatar(
+        agentId: String,
+        bytes: ByteArray,
+        contentType: String
+    ): Boolean {
+        val ok = api.putBytes("/owner/agents/$agentId/avatar", bytes, contentType)
+        if (ok) bus.bump()
+        return ok
+    }
+
+    override suspend fun fetchAvatarBytes(agentId: String): ByteArray? =
+        api.getBytes("/owner/agents/$agentId/avatar")
+}
+
+class WorkerSkillRepository(
+    private val api: KruKuApi,
+    private val store: ConnectionStore,
+    private val bus: RefreshBus
+) : SkillRepository {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val skillsFlow: StateFlow<List<Skill>> by lazy {
+        polling(store, bus, emptyList(), phaseMs = 24_000) { fetchSkills() }
+            .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }
+
+    override fun observeSkills(): Flow<List<Skill>> = skillsFlow
+
+    private suspend fun fetchSkills(): List<Skill>? {
+        val root = api.get("/owner/skills") ?: return null
+        return root.optJSONArray("skills").objects().map { row ->
+            val code = row.optString("role")
+            Skill(
+                id = row.optString("id"),
+                role = roleFromCode(code),
+                roleCode = code,
+                name = row.sStr("name") ?: "",
+                version = row.sStr("version") ?: "",
+                notes = row.sStr("notes") ?: ""
+            )
+        }
+    }
+
+    override suspend fun saveSkill(
+        roleCode: String,
+        name: String,
+        version: String,
+        notes: String
+    ): Boolean {
+        val body = JSONObject()
+            .put("role", roleCode)
+            .put("name", name)
+            .put("version", version)
+            .put("notes", notes)
+        val ok = api.post("/owner/skills", body) != null
+        if (ok) bus.bump()
+        return ok
+    }
+
+    override suspend fun deleteSkill(skillId: String): Boolean {
+        val ok = api.delete("/owner/skills/$skillId") != null
+        if (ok) bus.bump()
+        return ok
     }
 }
 

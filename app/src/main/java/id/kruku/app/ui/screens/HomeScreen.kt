@@ -57,6 +57,7 @@ fun HomeScreen(
     val projects by projectRepository.observeProjects().collectAsStateWithLifecycle(initialValue = emptyList())
     val status by projectRepository.observeSystemStatus().collectAsStateWithLifecycle(initialValue = null)
     val attention by projectRepository.observeAttention().collectAsStateWithLifecycle(initialValue = emptyList())
+    val usage by projectRepository.observeUsage().collectAsStateWithLifecycle(initialValue = null)
 
     LazyColumn(
         modifier = Modifier
@@ -120,8 +121,18 @@ fun HomeScreen(
                                 InfoTooltipIcon("Patroli berjalan hanya selama ada proyek aktif.")
                             }
                         }
-                        QuotaRow("Workers", s.workersQuotaPercent)
-                        QuotaRow("R2", s.r2QuotaPercent)
+                        // Real usage measured by the backend (v0.6.5);
+                        // the legacy rows remain only as a fallback for
+                        // an older backend without /owner/usage.
+                        val u = usage
+                        if (u != null) {
+                            QuotaRow("Workers", u.workerPercent)
+                            QuotaRow("Tulis D1", u.d1WritesPercent)
+                            QuotaRow("R2", u.r2Percent)
+                        } else {
+                            QuotaRow("Workers", s.workersQuotaPercent)
+                            QuotaRow("R2", s.r2QuotaPercent)
+                        }
                     }
                 }
             }

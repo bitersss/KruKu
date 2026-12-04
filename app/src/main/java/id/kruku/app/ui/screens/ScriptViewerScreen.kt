@@ -1,7 +1,14 @@
 package id.kruku.app.ui.screens
 
 import android.content.Intent
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.OutlinedButton
+import java.io.ByteArrayOutputStream
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -153,6 +160,35 @@ fun ScriptViewerScreen(
         context.startActivity(Intent.createChooser(intent, "Bagikan naskah"))
     }
 
+    // PDF export (v0.6.5): rendered locally with the platform PdfDocument
+    // and saved wherever the owner picks in the system document picker.
+    var pendingPdf by remember { mutableStateOf<ByteArray?>(null) }
+    val pdfPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        val bytes = pendingPdf
+        pendingPdf = null
+        if (uri != null && bytes != null) {
+            scope.launch {
+                val ok = runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    true
+                }.getOrDefault(false)
+                snackbar.showSnackbar(if (ok) "PDF disimpan" else "Gagal menyimpan PDF")
+            }
+        }
+    }
+
+    fun exportPdf() {
+        val doc = displayed ?: return
+        pendingPdf = buildScriptPdf(
+            title = project?.title ?: "Naskah",
+            doc = doc,
+            timecodes = timecodes
+        )
+        pdfPicker.launch("naskah-v${doc.version}.pdf")
+    }
+
     Box(Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -196,6 +232,7 @@ fun ScriptViewerScreen(
                     if (displayed?.locked == true) {
                         StatusChip("Terkunci", StatusWaiting)
                     }
+                    OutlinedButton(onClick = { exportPdf() }) { Text("PDF") }
                     IconButton(onClick = { shareMarkdown() }) {
                         Icon(Icons.Filled.Share, contentDescription = "Bagikan")
                     }
@@ -364,4 +401,105 @@ private fun ScriptField(label: String, value: String) {
         )
         Text(value, style = MaterialTheme.typography.bodyMedium)
     }
+}
+
+/**
+ * Renders a script version into a simple, clean A4 PDF (v0.6.5):
+ * title page line, then per segment a heading and its narration /
+ * visual / on-screen text, word-wrapped and paginated. Platform APIs
+ * only — no PDF library in the APK.
+ */
+private fun buildScriptPdf(
+    title: String,
+    doc: ScriptDoc,
+    timecodes: Map<Int, String>
+): ByteArray {
+    val pageWidth = 595
+    val pageHeight = 842
+    val margin = 48f
+    val maxWidth = pageWidth - margin * 2
+
+    val ink = android.graphics.Color.rgb(15, 23, 42)
+    val soft = android.graphics.Color.rgb(51, 65, 85)
+    val titlePaint = Paint().apply {
+        textSize = 17f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        color = ink
+    }
+    val headPaint = Paint().apply {
+        textSize = 12.5f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        color = ink
+    }
+    val labelPaint = Paint().apply {
+        textSize = 10f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        color = soft
+    }
+    val bodyPaint = Paint().apply {
+        textSize = 11.5f
+        typeface = Typeface.SANS_SERIF
+        color = soft
+    }
+
+    fun wrap(text: String, paint: Paint): List<String> {
+        val lines = mutableListOf<String>()
+        var current = ""
+        for (word in text.split(' ')) {
+            val candidate = if (current.isEmpty()) word else "$current $word"
+            if (paint.measureText(candidate) <= maxWidth || current.isEmpty()) {
+                current = candidate
+            } else {
+                lines += current
+                current = word
+            }
+        }
+        if (current.isNotEmpty()) lines += current
+        return lines
+    }
+
+    // (text, paint, extra space before in points)
+    val flow = mutableListOf<Triple<String, Paint, Float>>()
+    flow += Triple("$title — Naskah v${doc.version}", titlePaint, 0f)
+    if (doc.createdBy.isNotBlank()) {
+        flow += Triple("Dibuat oleh ${doc.createdBy}", bodyPaint, 6f)
+    }
+    doc.blocks.forEach { b ->
+        val tc = timecodes[b.index]?.let { " ($it)" } ?: ""
+        flow += Triple("Segmen ${b.index}$tc", headPaint, 16f)
+        flow += Triple("NARASI", labelPaint, 6f)
+        wrap(b.narration, bodyPaint).forEach { flow += Triple(it, bodyPaint, 0f) }
+        if (b.visual.isNotBlank()) {
+            flow += Triple("VISUAL", labelPaint, 6f)
+            wrap(b.visual, bodyPaint).forEach { flow += Triple(it, bodyPaint, 0f) }
+        }
+        if (b.onScreenText.isNotBlank()) {
+            flow += Triple("TEKS LAYAR", labelPaint, 6f)
+            wrap(b.onScreenText, bodyPaint).forEach { flow += Triple(it, bodyPaint, 0f) }
+        }
+    }
+
+    val pdf = PdfDocument()
+    var pageNo = 1
+    var page = pdf.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNo).create())
+    var canvas = page.canvas
+    var y = margin + 16f
+    for ((line, paint, spaceBefore) in flow) {
+        val lineHeight = paint.textSize * 1.5f
+        y += spaceBefore
+        if (y + lineHeight > pageHeight - margin) {
+            pdf.finishPage(page)
+            pageNo += 1
+            page = pdf.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNo).create())
+            canvas = page.canvas
+            y = margin + 16f
+        }
+        canvas.drawText(line, margin, y, paint)
+        y += lineHeight
+    }
+    pdf.finishPage(page)
+    val out = ByteArrayOutputStream()
+    pdf.writeTo(out)
+    pdf.close()
+    return out.toByteArray()
 }
