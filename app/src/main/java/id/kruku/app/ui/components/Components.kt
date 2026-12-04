@@ -28,7 +28,13 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.viewinterop.AndroidView
 import android.net.Uri
@@ -241,19 +247,44 @@ fun StatBlock(value: String, label: String, modifier: Modifier = Modifier) {
  * Streaming video player (platform VideoView) for segment previews and
  * final results. The URL is a short-lived signed stream URL minted by
  * the backend, so no auth headers are needed here.
+ *
+ * Lifecycle (v0.6.4 — fix for the project → Home freeze reported after
+ * v0.6.3): a VideoView never releases its MediaPlayer on its own. The
+ * previous version created the view in AndroidView.factory with no
+ * onRelease and no lifecycle handling, so leaving Detail Segmen / Hasil
+ * Akhir left the player decoding while navigation popped back to
+ * Beranda, and the surface teardown could block the main thread
+ * mid-navigation — exactly the reported "stuck". Now the view is owned
+ * here: paused when the app goes to background, and stopPlayback()
+ * in onRelease, which runs precisely when the view leaves composition.
  */
 @Composable
 fun VideoPlayer(url: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    // Created once per screen; the view (and its MediaPlayer) is owned
+    // here so disposal is explicit — see the note above.
+    val videoView = remember {
+        VideoView(context).apply {
+            val controller = MediaController(context)
+            controller.setAnchorView(this)
+            setMediaController(controller)
+            setVideoURI(Uri.parse(url))
+            setOnErrorListener { _, _, _ -> true }
+        }
+    }
+    // Pause when the app goes to background (Home button, lock, call);
+    // a player left running would keep its audio going behind the app.
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) videoView.pause()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     AndroidView(
-        factory = { ctx ->
-            VideoView(ctx).apply {
-                val controller = MediaController(ctx)
-                controller.setAnchorView(this)
-                setMediaController(controller)
-                setVideoURI(Uri.parse(url))
-                setOnErrorListener { _, _, _ -> true }
-            }
-        },
+        factory = { videoView },
+        onRelease = { it.stopPlayback() },
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
