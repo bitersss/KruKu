@@ -2,6 +2,8 @@ package id.kruku.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,10 +33,13 @@ import id.kruku.app.ui.theme.KruKuDimens
 import kotlinx.coroutines.launch
 
 /**
- * Proyek Baru with the §8.1 calculation card: free duration, segment length
- * 5/10/15s, derived segment count, shorter final segment when the duration
- * does not divide evenly, average load per active agent, R2 estimate.
+ * Proyek Baru — the full creation spec (owner redesign 2026-12-05):
+ * title, topic, the brief the idea/script agents work from, ratio,
+ * quality, fps, free duration, segment length 5–60s, and the §8.1
+ * calculation card. The backend stores the spec on the project and
+ * attaches it to agent task packages.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NewProjectScreen(
     projectRepository: ProjectRepository,
@@ -42,6 +47,11 @@ fun NewProjectScreen(
 ) {
     val status by projectRepository.observeSystemStatus().collectAsStateWithLifecycle(initialValue = null)
     var title by remember { mutableStateOf("") }
+    var topic by remember { mutableStateOf("") }
+    var brief by remember { mutableStateOf("") }
+    var format by remember { mutableStateOf("16:9") }
+    var quality by remember { mutableStateOf("1080p") }
+    var fps by remember { mutableIntStateOf(30) }
     var createFailed by remember { mutableStateOf(false) }
     var durationSec by remember { mutableIntStateOf(600) }
     var segmentSec by remember { mutableIntStateOf(10) }
@@ -54,7 +64,11 @@ fun NewProjectScreen(
     val avgPerAgent = if (activeAgents > 0) {
         (segmentCount + activeAgents - 1) / activeAgents
     } else 0
-    val estMb = durationSec * 0.3 // rough planning figure: ±0.3 MB per second of segment video
+    val (canvasW, canvasH) = canvasSize(format, quality)
+    // Rough planning figure: ±0.3 MB per second at 1080p, scaled by
+    // the pixel count of the chosen quality.
+    val mbPerSec = 0.3 * (canvasW.toDouble() * canvasH) / (1920.0 * 1080)
+    val estMb = durationSec * mbPerSec
 
     Column(
         modifier = Modifier
@@ -73,6 +87,53 @@ fun NewProjectScreen(
                 .fillMaxWidth()
                 .padding(top = KruKuDimens.space8)
         )
+        OutlinedTextField(
+            value = topic,
+            onValueChange = { topic = it },
+            label = { Text("Topik") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = brief,
+            onValueChange = { brief = it },
+            label = { Text("Brief isi") },
+            minLines = 3,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        SectionTitle("Rasio")
+        Row(horizontalArrangement = Arrangement.spacedBy(KruKuDimens.space8)) {
+            listOf("16:9", "9:16").forEach { ratio ->
+                FilterChip(
+                    selected = format == ratio,
+                    onClick = { format = ratio },
+                    label = { Text(ratio) }
+                )
+            }
+        }
+
+        SectionTitle("Kualitas")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(KruKuDimens.space8)) {
+            listOf("720p" to "HD · 720p", "1080p" to "Full HD · 1080p", "2160p" to "4K · 2160p").forEach { (value, label) ->
+                FilterChip(
+                    selected = quality == value,
+                    onClick = { quality = value },
+                    label = { Text(label) }
+                )
+            }
+        }
+
+        SectionTitle("FPS")
+        Row(horizontalArrangement = Arrangement.spacedBy(KruKuDimens.space8)) {
+            listOf(24, 30, 60).forEach { value ->
+                FilterChip(
+                    selected = fps == value,
+                    onClick = { fps = value },
+                    label = { Text("$value") }
+                )
+            }
+        }
 
         SectionTitle("Durasi")
         Row(horizontalArrangement = Arrangement.spacedBy(KruKuDimens.space8)) {
@@ -110,8 +171,8 @@ fun NewProjectScreen(
         }
 
         SectionTitle("Panjang Segmen")
-        Row(horizontalArrangement = Arrangement.spacedBy(KruKuDimens.space8)) {
-            listOf(5, 10, 15).forEach { sec ->
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(KruKuDimens.space8)) {
+            listOf(5, 10, 15, 30, 60).forEach { sec ->
                 FilterChip(
                     selected = segmentSec == sec,
                     onClick = { segmentSec = sec },
@@ -124,6 +185,8 @@ fun NewProjectScreen(
         KruKuCard {
             Column(verticalArrangement = Arrangement.spacedBy(KruKuDimens.space8)) {
                 CalcRow("Durasi total", Segment.formatTime(durationSec))
+                CalcRow("Rasio", format)
+                CalcRow("Resolusi", "$canvasW × $canvasH · $fps fps")
                 CalcRow("Jumlah segmen", "$segmentCount")
                 if (remainder != 0) CalcRow("Segmen terakhir", "$lastSegmentSec detik")
                 CalcRow("Agen aktif", "$activeAgents")
@@ -142,7 +205,9 @@ fun NewProjectScreen(
         Button(
             onClick = {
                 scope.launch {
-                    val id = projectRepository.createProject(title, durationSec, segmentSec)
+                    val id = projectRepository.createProject(
+                        title, topic, brief, format, quality, fps, durationSec, segmentSec
+                    )
                     // Only leave this screen when the project really
                     // exists (audit fix: failure used to navigate away
                     // as if the project had been created).
@@ -154,6 +219,20 @@ fun NewProjectScreen(
                 .fillMaxWidth()
                 .padding(bottom = KruKuDimens.space16)
         ) { Text("Mulai Proyek") }
+    }
+}
+
+/** Canvas size for a ratio + quality pair; mirrors the backend map. */
+private fun canvasSize(format: String, quality: String): Pair<Int, Int> = when (format) {
+    "9:16" -> when (quality) {
+        "720p" -> 720 to 1280
+        "2160p" -> 2160 to 3840
+        else -> 1080 to 1920
+    }
+    else -> when (quality) {
+        "720p" -> 1280 to 720
+        "2160p" -> 3840 to 2160
+        else -> 1920 to 1080
     }
 }
 

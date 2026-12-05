@@ -37,7 +37,16 @@ interface ProjectRepository {
     suspend fun requestSegmentRerender(projectId: String, segmentIndex: Int): Boolean
     suspend fun requestSegmentReassign(projectId: String, segmentIndex: Int): Boolean
     suspend fun acceptSegmentAnyway(projectId: String, segmentIndex: Int): Boolean
-    suspend fun createProject(title: String, durationSec: Int, segmentSec: Int): String
+    suspend fun createProject(
+        title: String,
+        topic: String,
+        brief: String,
+        format: String,
+        quality: String,
+        fps: Int,
+        durationSec: Int,
+        segmentSec: Int
+    ): String
     suspend fun sendCommand(projectId: String, command: String): Boolean
     /** Real Cloudflare usage for today (v0.6.5); null until measured. */
     fun observeUsage(): Flow<UsageStatus?>

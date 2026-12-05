@@ -592,11 +592,25 @@ class WorkerProjectRepository(
         return ok
     }
 
-    override suspend fun createProject(title: String, durationSec: Int, segmentSec: Int): String {
+    override suspend fun createProject(
+        title: String,
+        topic: String,
+        brief: String,
+        format: String,
+        quality: String,
+        fps: Int,
+        durationSec: Int,
+        segmentSec: Int
+    ): String {
         val body = JSONObject()
             .put("title", title)
             .put("duration_seconds", durationSec)
             .put("segment_seconds", segmentSec)
+            .put("format", format)
+            .put("quality", quality)
+            .put("fps", fps)
+        if (topic.isNotBlank()) body.put("topic", topic.trim())
+        if (brief.isNotBlank()) body.put("brief", brief.trim())
         val res = api.post("/owner/projects", body)
         bus.bump()
         return res?.optString("project_id") ?: ""

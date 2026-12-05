@@ -320,9 +320,6 @@ fun KruKuApp(
                     onOpenProject = { navController.navigate(Routes.ROOM) },
                     onNewProject = {
                         navController.navigate(Routes.NEW_PROJECT) { launchSingleTop = true }
-                    },
-                    onOpenApprovals = {
-                        navController.navigate(Routes.APPROVALS) { launchSingleTop = true }
                     }
                 )
             }
