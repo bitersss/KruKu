@@ -725,7 +725,11 @@ class WorkerAgentRepository(
             Agent(
                 id = row.optString("id"),
                 role = roleFromCode(row.optString("role")),
-                status = when (row.optString("status")) {
+                // A receiver stamped down by the sweeper (migration
+                // 0008) renders Bermasalah whatever the registry status
+                // says — the agent cannot take new work right now.
+                status = if (row.optLong("receiver_down_since") > 0) AgentStatus.PROBLEM
+                else when (row.optString("status")) {
                     "active" -> AgentStatus.ACTIVE
                     "disabled", "revoked" -> AgentStatus.PROBLEM
                     else -> AgentStatus.SLEEPING // pending, sleeping
