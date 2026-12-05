@@ -96,7 +96,8 @@ interface ApprovalRepository {
 interface ChatRepository {
     fun observeConversations(): Flow<List<id.kruku.app.data.model.ChatConversation>>
     fun observeThread(agentId: String): Flow<List<id.kruku.app.data.model.ChatMessage>>
-    suspend fun sendChat(agentId: String, body: String): Boolean
+    /** Returns the server message id on success, null on failure. */
+    suspend fun sendChat(agentId: String, body: String): String?
 }
 
 /** Persisted owner preferences: theme mode + biometric-on-open (§9, §10). */

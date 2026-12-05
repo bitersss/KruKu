@@ -1,6 +1,7 @@
 package id.kruku.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +49,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 // ---------------------------------------------------------------------------
 // Ruang tab (v0.6.12, owner's order): the tab stands alone as the chat
@@ -178,8 +180,24 @@ fun ChatListScreen(
 
 private sealed interface ChatRow {
     data class Day(val label: String) : ChatRow
-    data class Msg(val message: ChatMessage) : ChatRow
+    data class Msg(
+        val message: ChatMessage,
+        val pending: PendingState? = null,
+        val tempId: String? = null
+    ) : ChatRow
 }
+
+/** Optimistic send (v0.6.14): the owner's bubble renders the moment he
+ * taps send; the network call reconciles behind it. */
+private enum class PendingState { SENDING, FAILED }
+
+private data class PendingMsg(
+    val tempId: String,
+    val body: String,
+    val atMs: Long,
+    val serverId: String? = null,
+    val failed: Boolean = false
+)
 
 @Composable
 fun ChatScreen(
@@ -193,17 +211,55 @@ fun ChatScreen(
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val agent = agents.firstOrNull { it.id == agentId }
 
-    val rows = remember(messages) {
+    var pending by remember { mutableStateOf<List<PendingMsg>>(emptyList()) }
+    val scope = rememberCoroutineScope()
+
+    // Drop optimistic entries the server thread now carries (matched by id).
+    LaunchedEffect(messages) {
+        if (pending.isNotEmpty()) {
+            val serverIds = messages.mapTo(HashSet()) { it.id }
+            pending = pending.filter { it.serverId == null || it.serverId !in serverIds }
+        }
+    }
+
+    fun dispatchSend(entry: PendingMsg) {
+        scope.launch {
+            val serverId = chatRepository.sendChat(agentId, entry.body)
+            pending = pending.map {
+                when {
+                    it.tempId != entry.tempId -> it
+                    serverId != null -> it.copy(serverId = serverId, failed = false)
+                    else -> it.copy(failed = true)
+                }
+            }
+        }
+    }
+
+    val rows = remember(messages, pending) {
+        val combined = messages + pending.map {
+            ChatMessage(it.tempId, true, it.body, it.atMs, false)
+        }
+        val pendingByTempId = pending.associateBy { it.tempId }
         val out = mutableListOf<ChatRow>()
         var lastDayKey: String? = null
         val dayKeyFmt = SimpleDateFormat("yyyyMMdd", idLocale)
-        for (m in messages) {
+        for (m in combined) {
             val dayKey = dayKeyFmt.format(Date(m.atMs))
             if (dayKey != lastDayKey) {
                 out += ChatRow.Day(chatDayLabel(m.atMs))
                 lastDayKey = dayKey
             }
-            out += ChatRow.Msg(m)
+            val p = pendingByTempId[m.id]
+            out += ChatRow.Msg(
+                message = m,
+                pending = when {
+                    p == null -> null
+                    p.failed -> PendingState.FAILED
+                    p.serverId == null -> PendingState.SENDING
+                    else -> null
+                },
+                tempId = p?.tempId
+            )
         }
         out
     }
@@ -214,7 +270,6 @@ fun ChatScreen(
     }
 
     var input by remember { mutableStateOf("") }
-    val scope = rememberCoroutineScope()
 
     Column(Modifier.fillMaxSize()) {
         if (agent != null) {
@@ -272,7 +327,22 @@ fun ChatScreen(
                                 )
                         )
                     }
-                    is ChatRow.Msg -> ChatBubble(row.message)
+                    is ChatRow.Msg -> ChatBubble(
+                        message = row.message,
+                        pending = row.pending,
+                        onRetry = row.tempId?.let { tempId ->
+                            {
+                                val entry = pending.firstOrNull { it.tempId == tempId }
+                                if (entry != null) {
+                                    val retrying = entry.copy(failed = false, serverId = null)
+                                    pending = pending.map {
+                                        if (it.tempId == tempId) retrying else it
+                                    }
+                                    dispatchSend(retrying)
+                                }
+                            }
+                        }
+                    )
                 }
             }
         }
@@ -300,7 +370,15 @@ fun ChatScreen(
                     val text = input.trim()
                     if (text.isEmpty()) return@IconButton
                     input = ""
-                    scope.launch { chatRepository.sendChat(agentId, text) }
+                    // Optimistic: the bubble appears now; the send
+                    // reconciles behind it (v0.6.14).
+                    val entry = PendingMsg(
+                        tempId = "local-" + UUID.randomUUID().toString(),
+                        body = text,
+                        atMs = System.currentTimeMillis()
+                    )
+                    pending = pending + entry
+                    dispatchSend(entry)
                 }
             ) {
                 Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Kirim")
@@ -310,7 +388,11 @@ fun ChatScreen(
 }
 
 @Composable
-private fun ChatBubble(message: ChatMessage) {
+private fun ChatBubble(
+    message: ChatMessage,
+    pending: PendingState? = null,
+    onRetry: (() -> Unit)? = null
+) {
     val owner = message.fromOwner
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -330,6 +412,11 @@ private fun ChatBubble(message: ChatMessage) {
                     if (owner) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.surfaceContainerHigh
                 )
+                .then(
+                    if (pending == PendingState.FAILED && onRetry != null)
+                        Modifier.clickable { onRetry() }
+                    else Modifier
+                )
                 .padding(
                     horizontal = KruKuDimens.space12,
                     vertical = KruKuDimens.space8
@@ -342,11 +429,20 @@ private fun ChatBubble(message: ChatMessage) {
                 else MaterialTheme.colorScheme.onSurface
             )
             Text(
-                if (owner && message.read) "${chatTime(message.atMs)} · Dibaca"
-                else chatTime(message.atMs),
+                when {
+                    pending == PendingState.FAILED -> "Gagal terkirim · ketuk untuk coba lagi"
+                    pending == PendingState.SENDING -> "${chatTime(message.atMs)} · Mengirim…"
+                    owner && message.read -> "${chatTime(message.atMs)} · Dibaca"
+                    else -> chatTime(message.atMs)
+                },
                 style = MaterialTheme.typography.labelSmall,
-                color = if (owner) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.75f)
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = when {
+                    pending == PendingState.FAILED && !owner -> MaterialTheme.colorScheme.error
+                    owner -> MaterialTheme.colorScheme.onPrimary.copy(
+                        alpha = if (pending == PendingState.FAILED) 1f else 0.75f
+                    )
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
                 modifier = Modifier.align(Alignment.End)
             )
         }

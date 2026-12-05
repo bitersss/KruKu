@@ -358,13 +358,18 @@ private fun <T> polling(
                 // the same 20 s beat, so all fetches landed within the
                 // same few hundred ms and both visible screens rebuilt
                 // at once — if that beat hit a tab-switch animation,
-                // the switch stuttered. Each flow now starts offset.
-                if (phaseMs > 0) delay(phaseMs)
+                // the switch stuttered. Each flow keeps its offset in
+                // the steady-state beat — but since v0.6.15 the phase is
+                // waited out AFTER the first fetch, never before it: a
+                // screen must fill the moment it opens, and a refresh
+                // bump must fetch immediately, not re-wait the phase.
                 var last = initial
+                var first = true
                 while (true) {
                     fetch()?.let { last = it }
                     emit(last)
-                    delay(POLL_MS)
+                    delay(if (first && phaseMs > 0) phaseMs else POLL_MS)
+                    first = false
                 }
             }
         }
@@ -966,11 +971,12 @@ class WorkerChatRepository(
         }
     }
 
-    override suspend fun sendChat(agentId: String, body: String): Boolean {
-        val ok = api.post("/owner/chat/$agentId", JSONObject().put("body", body)) != null
+    override suspend fun sendChat(agentId: String, body: String): String? {
+        val res = api.post("/owner/chat/$agentId", JSONObject().put("body", body))
+        val id = res?.optString("message_id")?.takeIf { it.isNotBlank() }
         // Refresh now, not on the 20 s poll beat: the owner must see his
         // own message land in the thread immediately.
-        if (ok) bus.bump()
-        return ok
+        if (id != null) bus.bump()
+        return id
     }
 }

@@ -13,8 +13,8 @@ android {
         applicationId = "id.kruku.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 29
-        versionName = "0.6.13"
+        versionCode = 31
+        versionName = "0.6.15"
         vectorDrawables { useSupportLibrary = true }
     }
 
