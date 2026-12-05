@@ -44,7 +44,7 @@ import id.kruku.app.ui.theme.StatusWaiting
 @Composable
 fun HomeScreen(
     projectRepository: ProjectRepository,
-    onOpenProject: () -> Unit,
+    onOpenProject: (projectId: String) -> Unit,
     onNewProject: () -> Unit
 ) {
     val projects by projectRepository.observeProjects().collectAsStateWithLifecycle(initialValue = emptyList())
@@ -110,7 +110,7 @@ fun HomeScreen(
         // 3) Active projects.
         item { SectionTitle("Proyek Berjalan") }
         items(projects, key = { it.id }) { project ->
-            KruKuCard(onClick = onOpenProject) {
+            KruKuCard(onClick = { onOpenProject(project.id) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(KruKuDimens.space8)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

@@ -6,6 +6,8 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import id.kruku.app.data.model.Agent
 import id.kruku.app.data.model.AgentMessage
+import id.kruku.app.data.model.ChatConversation
+import id.kruku.app.data.model.ChatMessage
 import id.kruku.app.data.model.AgentStatus
 import id.kruku.app.data.model.Approval
 import id.kruku.app.data.model.AttentionItem
@@ -27,6 +29,7 @@ import id.kruku.app.data.model.SystemStatus
 import id.kruku.app.data.model.UsageStatus
 import id.kruku.app.data.repository.AgentRepository
 import id.kruku.app.data.repository.ApprovalRepository
+import id.kruku.app.data.repository.ChatRepository
 import id.kruku.app.data.repository.ProjectRepository
 import id.kruku.app.data.repository.SkillRepository
 import kotlinx.coroutines.CoroutineScope
@@ -906,6 +909,67 @@ class WorkerApprovalRepository(
     override suspend fun decide(approvalId: String, approved: Boolean): Boolean {
         val body = JSONObject().put("decision", if (approved) "approved" else "rejected")
         val ok = api.post("/owner/approvals/$approvalId/decide", body) != null
+        if (ok) bus.bump()
+        return ok
+    }
+}
+
+class WorkerChatRepository(
+    private val api: KruKuApi,
+    private val store: ConnectionStore,
+    private val bus: RefreshBus
+) : ChatRepository {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val conversationsFlow: StateFlow<List<ChatConversation>> by lazy {
+        polling(store, bus, emptyList(), phaseMs = 9_000) { fetchConversations() }
+            .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }
+    private val threadFlows = mutableMapOf<String, StateFlow<List<ChatMessage>>>()
+
+    override fun observeConversations(): Flow<List<ChatConversation>> = conversationsFlow
+
+    override fun observeThread(agentId: String): Flow<List<ChatMessage>> {
+        if (agentId.isBlank()) return flowOf(emptyList())
+        return synchronized(threadFlows) {
+            threadFlows.getOrPut(agentId) {
+                polling(store, bus, emptyList(), phaseMs = 3_000) { fetchThread(agentId) }
+                    .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+            }
+        }
+    }
+
+    private suspend fun fetchConversations(): List<ChatConversation>? {
+        val root = api.get("/owner/conversations") ?: return null
+        return root.optJSONArray("conversations").objects().map { c ->
+            ChatConversation(
+                agentId = c.optString("agent_id"),
+                lastBody = c.optString("last_body"),
+                lastFromOwner = c.optString("last_from") == "owner",
+                lastAtMs = c.optLong("last_at"),
+                unread = c.optInt("unread")
+            )
+        }
+    }
+
+    private suspend fun fetchThread(agentId: String): List<ChatMessage>? {
+        val root = api.get("/owner/chat/$agentId") ?: return null
+        return root.optJSONArray("messages").objects().map { m ->
+            ChatMessage(
+                id = m.optString("id"),
+                fromOwner = m.optString("from_agent") == "owner",
+                body = m.optString("body"),
+                atMs = m.optLong("created_at"),
+                read = !m.isNull("read_at")
+            )
+        }
+    }
+
+    override suspend fun sendChat(agentId: String, body: String): Boolean {
+        val ok = api.post("/owner/chat/$agentId", JSONObject().put("body", body)) != null
+        // Refresh now, not on the 20 s poll beat: the owner must see his
+        // own message land in the thread immediately.
         if (ok) bus.bump()
         return ok
     }

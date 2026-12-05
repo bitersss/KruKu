@@ -49,25 +49,27 @@ import id.kruku.app.data.model.SegmentStatus
 import id.kruku.app.data.model.Stage
 import id.kruku.app.data.repository.ProjectRepository
 import id.kruku.app.ui.components.KruKuCard
+import id.kruku.app.ui.components.KruKuProgress
 import id.kruku.app.ui.components.SectionTitle
 import id.kruku.app.ui.components.StatusChip
 import id.kruku.app.ui.theme.KruKuDimens
 import kotlinx.coroutines.launch
 
 /**
- * Ruang Utama per proyek (BLUEPRINT §9): pinned header (project title +
+ * Dedicated project page (BLUEPRINT §9): pinned header (project title +
  * stage stepper + segment summary), DYNAMIC segment map (generated from the
  * project's segment count — never hardcoded), filterable report cards, raw
  * log hidden behind "Detail aktivitas", pinned command box.
  */
 @Composable
-fun MainRoomScreen(
+fun ProjectDetailScreen(
+    projectId: String,
     projectRepository: ProjectRepository,
     onOpenSegment: (projectId: String, index: Int) -> Unit,
     onOpenScript: (projectId: String) -> Unit
 ) {
     val projects by projectRepository.observeProjects().collectAsStateWithLifecycle(initialValue = emptyList())
-    val project = projects.firstOrNull()
+    val project = projects.firstOrNull { it.id == projectId }
     // Reports belong to the CURRENT project (v0.4.2 — this once hardcoded a
     // sample project id, so the live report list was always empty).
     val reports by projectRepository.observeReports(project?.id ?: "")
@@ -88,7 +90,7 @@ fun MainRoomScreen(
             // Weighted, so the command box stays pinned to the bottom even
             // while there is no project (v0.4.2 — it used to float at top).
             Box(Modifier.weight(1f).padding(KruKuDimens.screenMargin)) {
-                Text("Belum ada proyek", style = MaterialTheme.typography.titleMedium)
+                Text("Proyek tidak ditemukan", style = MaterialTheme.typography.titleMedium)
             }
         } else {
             // Pinned header: identity + stage + summary never scroll away.

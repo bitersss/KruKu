@@ -46,13 +46,11 @@ val StatusOwner = Color(0xFF8E4EC6)        // purple (waiting on the owner)
 /** FIXED role colours — one per agent role, used for avatar rings and badges. */
 object RoleColors {
     val Main = Color(0xFF1E6BFF)        // UTM — electric blue
-    val Idea = Color(0xFFF2B01E)        // IDE — amber
-    val Script = Color(0xFF00A2A8)      // NSK — cyan teal
+    val Story = Color(0xFFF2B01E)       // CER — amber
     val Visual = Color(0xFFD6409F)      // VIS — magenta
     val Coordinator = Color(0xFF6E56CF) // KOR — violet
     val Renderer = Color(0xFF12B5A5)    // RND — teal
-    val Audio = Color(0xFFF76B15)       // AUD — orange
-    val Subtitle = Color(0xFF3E9B4F)    // SUB — leaf green
+    val Voice = Color(0xFFF76B15)       // SUA — orange
     val Qc = Color(0xFF1FA855)          // QC  — green
     val Assembler = Color(0xFF0090FF)   // RAK — sky blue
     val Backup = Color(0xFF8A93A3)      // CAD — grey

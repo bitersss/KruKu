@@ -91,6 +91,14 @@ interface ApprovalRepository {
     suspend fun decide(approvalId: String, approved: Boolean): Boolean
 }
 
+/** Owner<->agent direct chat — the Ruang tab (v0.6.12, owner's order:
+ *  Ruang stands alone as the chat page, one thread per agent). */
+interface ChatRepository {
+    fun observeConversations(): Flow<List<id.kruku.app.data.model.ChatConversation>>
+    fun observeThread(agentId: String): Flow<List<id.kruku.app.data.model.ChatMessage>>
+    suspend fun sendChat(agentId: String, body: String): Boolean
+}
+
 /** Persisted owner preferences: theme mode + biometric-on-open (§9, §10). */
 interface SettingsRepository {
     fun observeThemeMode(): kotlinx.coroutines.flow.StateFlow<ThemeMode>

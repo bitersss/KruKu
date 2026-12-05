@@ -50,6 +50,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import id.kruku.app.data.repository.AgentRepository
 import id.kruku.app.data.repository.ApprovalRepository
+import id.kruku.app.data.repository.ChatRepository
 import id.kruku.app.data.repository.ProjectRepository
 import id.kruku.app.data.repository.SettingsRepository
 import id.kruku.app.data.repository.SkillRepository
@@ -62,8 +63,10 @@ import id.kruku.app.ui.screens.AddAgentScreen
 import id.kruku.app.ui.screens.AgentDetailScreen
 import id.kruku.app.ui.screens.AgentsScreen
 import id.kruku.app.ui.screens.ApprovalsScreen
+import id.kruku.app.ui.screens.ChatListScreen
+import id.kruku.app.ui.screens.ChatScreen
 import id.kruku.app.ui.screens.HomeScreen
-import id.kruku.app.ui.screens.MainRoomScreen
+import id.kruku.app.ui.screens.ProjectDetailScreen
 import id.kruku.app.ui.screens.NewProjectScreen
 import id.kruku.app.ui.screens.ResultsScreen
 import id.kruku.app.ui.screens.ScriptViewerScreen
@@ -82,12 +85,16 @@ object Routes {
     const val SKILLS = "skills"
     const val NEW_PROJECT = "new-project"
     const val ADD_AGENT = "add-agent"
+    const val PROJECT = "project/{projectId}"
+    fun project(projectId: String) = "project/$projectId"
     const val SEGMENT = "segment/{projectId}/{index}"
     fun segment(projectId: String, index: Int) = "segment/$projectId/$index"
     const val AGENT = "agent/{agentId}"
     fun agent(agentId: String) = "agent/$agentId"
     const val SCRIPT = "script/{projectId}?seg={seg}"
     fun script(projectId: String, seg: Int = -1) = "script/$projectId?seg=$seg"
+    const val CHAT = "chat/{agentId}"
+    fun chat(agentId: String) = "chat/$agentId"
     const val WATCH = "watch/{projectId}"
     fun watch(projectId: String) = "watch/$projectId"
 }
@@ -110,7 +117,8 @@ fun KruKuApp(
     projectRepository: ProjectRepository,
     agentRepository: AgentRepository,
     approvalRepository: ApprovalRepository,
-    skillRepository: SkillRepository
+    skillRepository: SkillRepository,
+    chatRepository: ChatRepository
 ) {
     // --- App lock gate: on open + after auto-lock only (§10) -----------------
     // The lock is an OVERLAY, never an early return (audit fix): returning
@@ -183,7 +191,8 @@ fun KruKuApp(
     }
     val title = when (currentRoute) {
         Routes.HOME -> "KruKu"
-        Routes.ROOM -> "Ruang Utama"
+        Routes.ROOM -> "Ruang"
+        Routes.CHAT -> backStack?.arguments?.getString("agentId") ?: "Chat"
         Routes.AGENTS -> "Agen"
         Routes.RESULTS -> "Hasil"
         Routes.SETTINGS -> "Pengaturan"
@@ -191,6 +200,7 @@ fun KruKuApp(
         Routes.SKILLS -> "Skill"
         Routes.NEW_PROJECT -> "Proyek Baru"
         Routes.ADD_AGENT -> "Tambah Agen"
+        Routes.PROJECT -> "Proyek"
         Routes.SEGMENT -> "Detail Segmen"
         Routes.AGENT -> "Profil Agen"
         Routes.SCRIPT -> "Naskah"
@@ -317,7 +327,11 @@ fun KruKuApp(
             ) {
                 HomeScreen(
                     projectRepository = projectRepository,
-                    onOpenProject = { navController.navigate(Routes.ROOM) },
+                    onOpenProject = { projectId ->
+                        navController.navigate(Routes.project(projectId)) {
+                            launchSingleTop = true
+                        }
+                    },
                     onNewProject = {
                         navController.navigate(Routes.NEW_PROJECT) { launchSingleTop = true }
                     }
@@ -335,15 +349,39 @@ fun KruKuApp(
                 popEnterTransition = { androidx.compose.animation.EnterTransition.None },
                 popExitTransition = { androidx.compose.animation.ExitTransition.None }
             ) {
-                MainRoomScreen(
+                // Ruang stands alone as the chat page (v0.6.12, owner's
+                // order): one conversation per agent. The project list
+                // that lived here moved to Beranda, whose cards open the
+                // same project pages.
+                ChatListScreen(
+                    chatRepository = chatRepository,
+                    agentRepository = agentRepository,
+                    onOpenChat = { agentId ->
+                        navController.navigate(Routes.chat(agentId)) {
+                            launchSingleTop = true
+                        }
+                    }
+                )
+            }
+            composable(Routes.CHAT) { entry ->
+                ChatScreen(
+                    chatRepository = chatRepository,
+                    agentRepository = agentRepository,
+                    agentId = entry.arguments?.getString("agentId") ?: ""
+                )
+            }
+            composable(Routes.PROJECT) { entry ->
+                val projectId = entry.arguments?.getString("projectId") ?: ""
+                ProjectDetailScreen(
+                    projectId = projectId,
                     projectRepository = projectRepository,
-                    onOpenSegment = { projectId, index ->
-                        navController.navigate(Routes.segment(projectId, index)) {
+                    onOpenSegment = { pid, index ->
+                        navController.navigate(Routes.segment(pid, index)) {
                             launchSingleTop = true
                         }
                     },
-                    onOpenScript = { projectId ->
-                        navController.navigate(Routes.script(projectId)) {
+                    onOpenScript = { pid ->
+                        navController.navigate(Routes.script(pid)) {
                             launchSingleTop = true
                         }
                     }
@@ -461,7 +499,9 @@ fun KruKuApp(
             composable(Routes.NEW_PROJECT) {
                 NewProjectScreen(
                     projectRepository = projectRepository,
-                    onCreated = { navController.navigate(Routes.ROOM) }
+                    // Ruang is the chat page now (v0.6.12): a created
+                    // project is found on Beranda's project list.
+                    onCreated = { navController.popBackStack(Routes.HOME, inclusive = false) }
                 )
             }
         }

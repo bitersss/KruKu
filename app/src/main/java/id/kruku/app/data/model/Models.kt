@@ -11,13 +11,11 @@ import id.kruku.app.ui.theme.StatusWorking
 /** Agent roles (BLUEPRINT §4). [prefix] builds system IDs, e.g. RND-012. */
 enum class Role(val prefix: String, val label: String, val color: Color) {
     MAIN("UTM", "Utama", RoleColors.Main),
-    IDEA("IDE", "Ide", RoleColors.Idea),
-    SCRIPT("NSK", "Naskah", RoleColors.Script),
+    STORY("CER", "Cerita", RoleColors.Story),
     VISUAL("VIS", "Visual", RoleColors.Visual),
     COORDINATOR("KOR", "Koordinator", RoleColors.Coordinator),
     RENDERER("RND", "Perender", RoleColors.Renderer),
-    AUDIO("AUD", "Audio", RoleColors.Audio),
-    SUBTITLE("SUB", "Subtitle", RoleColors.Subtitle),
+    VOICE("SUA", "Suara", RoleColors.Voice),
     QC("QC", "QC", RoleColors.Qc),
     ASSEMBLER("RAK", "Perakit", RoleColors.Assembler),
     BACKUP("CAD", "Cadangan", RoleColors.Backup),
@@ -191,6 +189,24 @@ data class AgentMessage(
     val kind: MessageKind,
     val body: String,
     val time: String
+)
+
+/** One owner<->agent chat conversation row in the Ruang tab (v0.6.12). */
+data class ChatConversation(
+    val agentId: String,
+    val lastBody: String,
+    val lastFromOwner: Boolean,
+    val lastAtMs: Long,
+    val unread: Int
+)
+
+/** One message in an owner<->agent chat thread (Ruang, v0.6.12). */
+data class ChatMessage(
+    val id: String,
+    val fromOwner: Boolean,
+    val body: String,
+    val atMs: Long,
+    val read: Boolean
 )
 
 data class Approval(

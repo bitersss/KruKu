@@ -24,6 +24,7 @@ import id.kruku.app.data.worker.KruKuApi
 import id.kruku.app.data.worker.RefreshBus
 import id.kruku.app.data.worker.WorkerAgentRepository
 import id.kruku.app.data.worker.WorkerApprovalRepository
+import id.kruku.app.data.worker.WorkerChatRepository
 import id.kruku.app.data.worker.WorkerProjectRepository
 import id.kruku.app.data.worker.WorkerSkillRepository
 import id.kruku.app.security.AppLockManager
@@ -83,6 +84,7 @@ class MainActivity : FragmentActivity() {
         val agents = WorkerAgentRepository(api, connection, refreshBus)
         val approvals = WorkerApprovalRepository(api, connection, refreshBus)
         val skills = WorkerSkillRepository(api, connection, refreshBus)
+        val chats = WorkerChatRepository(api, connection, refreshBus)
         // Uploaded agent avatars load through the agent repository (v0.6.5).
         AvatarImageStore.fetcher = { agentId -> agents.fetchAvatarBytes(agentId) }
         // Push (FCM): refresh the device-token registration on open —
@@ -121,7 +123,8 @@ class MainActivity : FragmentActivity() {
                     projectRepository = projects,
                     agentRepository = agents,
                     approvalRepository = approvals,
-                    skillRepository = skills
+                    skillRepository = skills,
+                    chatRepository = chats
                 )
             }
         }
