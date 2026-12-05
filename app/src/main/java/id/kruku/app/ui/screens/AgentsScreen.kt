@@ -33,10 +33,12 @@ import id.kruku.app.ui.components.StatusChip
 import id.kruku.app.ui.theme.KruKuDimens
 
 /**
- * Agen (BLUEPRINT §9; owner redesign 2026-12-05): grouped by ROLE, search,
- * one compact row per agent — avatar (role ring + status dot), NAME first
- * then the code (RND-001), role badge, status + broad reputation. The
- * Tambah Agen / Kelola Skill actions sit at the top, under the search.
+ * Agen (BLUEPRINT §9; owner redesign 2026-12-05): a horizontal row of
+ * role FILTER chips (Semua + one per role present) instead of divided
+ * group sections — the owner's call, modelled on a chip-filter list he
+ * showed. One compact row per agent — avatar (role ring + status dot),
+ * NAME first then the code (RND-001), role badge, status + broad
+ * reputation. Tambah Agen / Kelola Skill sit at the top, under search.
  * No explanatory text.
  */
 @Composable
@@ -48,16 +50,17 @@ fun AgentsScreen(
 ) {
     val agents by agentRepository.observeAgents().collectAsStateWithLifecycle(initialValue = emptyList())
     var query by remember { mutableStateOf("") }
+    // null = "Semua" (no role filter).
+    var selectedRole by remember { mutableStateOf<id.kruku.app.data.model.Role?>(null) }
 
+    // Chips only for roles that actually have agents, in pipeline order.
+    val presentRoles = agents.map { it.role }.distinct().sortedBy { it.ordinal }
     val filtered = agents.filter {
-        query.isBlank() || it.id.contains(query, ignoreCase = true) ||
-            it.name.contains(query, ignoreCase = true) ||
-            it.role.label.contains(query, ignoreCase = true)
-    }
-    // Grouped by role, in the Role enum's pipeline order; empty roles
-    // vanish, unknown roles land last (owner decision 2026-12-05).
-    val grouped = filtered.groupBy { it.role }
-        .entries.sortedBy { it.key.ordinal }
+        (selectedRole == null || it.role == selectedRole) &&
+            (query.isBlank() || it.id.contains(query, ignoreCase = true) ||
+                it.name.contains(query, ignoreCase = true) ||
+                it.role.label.contains(query, ignoreCase = true))
+    }.sortedWith(compareBy({ it.role.ordinal }, { it.name }))
 
     LazyColumn(
         modifier = Modifier
@@ -92,9 +95,27 @@ fun AgentsScreen(
                 ) { Text("Kelola Skill") }
             }
         }
-        grouped.forEach { (role, members) ->
-            item { SectionTitle("${role.label} · ${members.size}") }
-            items(members, key = { it.id }) { agent ->
+        item {
+            androidx.compose.foundation.lazy.LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(KruKuDimens.space8)
+            ) {
+                item {
+                    androidx.compose.material3.FilterChip(
+                        selected = selectedRole == null,
+                        onClick = { selectedRole = null },
+                        label = { Text("Semua") }
+                    )
+                }
+                items(presentRoles, key = { it.name }) { role ->
+                    androidx.compose.material3.FilterChip(
+                        selected = selectedRole == role,
+                        onClick = { selectedRole = role },
+                        label = { Text(role.label) }
+                    )
+                }
+            }
+        }
+        items(filtered, key = { it.id }) { agent ->
                 KruKuCard(onClick = { onAgentClick(agent.id) }) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -138,7 +159,6 @@ fun AgentsScreen(
                         }
                     }
                 }
-            }
         }
     }
 }

@@ -347,7 +347,10 @@ fun rememberAvatarBitmap(agent: Agent): ImageBitmap? {
 fun AgentAvatar(
     agent: Agent,
     modifier: Modifier = Modifier,
-    size: androidx.compose.ui.unit.Dp = KruKuDimens.avatarSize
+    size: androidx.compose.ui.unit.Dp = KruKuDimens.avatarSize,
+    // The profile page hides the dot: a status badge already states it
+    // there (owner decision 2026-12-05). Lists keep the dot.
+    showStatusDot: Boolean = true
 ) {
     val parts = agent.id.split("-")
     val initials = if (parts.size == 2) {
@@ -385,20 +388,22 @@ fun AgentAvatar(
             }
         }
         // Status dot: surface-coloured halo with the status colour centred.
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .size(size * 0.32f)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainer),
-            contentAlignment = Alignment.Center
-        ) {
+        if (showStatusDot) {
             Box(
-                Modifier
-                    .size(size * 0.2f)
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(size * 0.32f)
                     .clip(CircleShape)
-                    .background(agent.status.color)
-            )
+                    .background(MaterialTheme.colorScheme.surfaceContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier
+                        .size(size * 0.2f)
+                        .clip(CircleShape)
+                        .background(agent.status.color)
+                )
+            }
         }
     }
 }

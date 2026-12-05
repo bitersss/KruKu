@@ -19,8 +19,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -130,7 +133,29 @@ fun AgentDetailScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(KruKuDimens.space8)
                 ) {
-                    AgentAvatar(agent, size = 88.dp)
+                    Box {
+                        AgentAvatar(agent, size = 88.dp, showStatusDot = false)
+                        // Camera badge attached to the avatar circle
+                        // (owner design 2026-12-05): opens the same
+                        // avatar picker the old full-width button did.
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                                .border(2.dp, MaterialTheme.colorScheme.surfaceContainer, CircleShape)
+                                .clickable { showAvatarPicker = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Outlined.PhotoCamera,
+                                contentDescription = "Ganti Avatar",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                    }
                     Text(agent.name, style = MaterialTheme.typography.titleLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(KruKuDimens.space8)) {
                         StatusChip(agent.role.label, agent.role.color)
@@ -144,30 +169,30 @@ fun AgentDetailScreen(
                 }
             }
 
-            SectionTitle("Avatar")
-            OutlinedButton(
-                onClick = { showAvatarPicker = true },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Ganti Avatar") }
-
             SectionTitle("Info")
             KruKuCard {
                 Column(verticalArrangement = Arrangement.spacedBy(KruKuDimens.space12)) {
                     InfoRow("Peran", agent.role.label)
-                    InfoRow("Tim", agent.team)
+                    if (agent.team != "Tanpa Tim") InfoRow("Tim", agent.team)
                     InfoRow("Versi skill", agent.skillVersion)
-                    InfoRow("Patroli terakhir", agent.lastPatrolLabel)
+                    InfoRow("Aktivitas terakhir", agent.lastPatrolLabel)
                     InfoRow("Terdaftar", agent.memberSinceLabel)
+                    TextButton(
+                        onClick = { showSkillPicker = true },
+                        modifier = Modifier.align(Alignment.End)
+                    ) { Text("Ubah Versi Skill") }
                 }
             }
-            TextButton(
-                onClick = { showSkillPicker = true },
-                modifier = Modifier.align(Alignment.End)
-            ) { Text("Ubah Versi Skill") }
 
             SectionTitle("Statistik")
             KruKuCard {
                 Column(verticalArrangement = Arrangement.spacedBy(KruKuDimens.space12)) {
+                    InfoRow(
+                        "Reputasi",
+                        if (agent.reputation < 0) "—" else "${agent.reputation}"
+                    )
+                    InfoRow("Tugas selesai", "${agent.tasksDone}")
+                    InfoRow("Tugas gagal", "${agent.tasksFailed}")
                     InfoRow("Segmen selesai", "${agent.segmentsDone}")
                     InfoRow("Segmen gagal", "${agent.segmentsFailed}")
                     InfoRow(
