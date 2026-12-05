@@ -5,10 +5,12 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import id.kruku.app.data.model.Agent
+import id.kruku.app.data.model.AgentMessage
 import id.kruku.app.data.model.AgentStatus
 import id.kruku.app.data.model.Approval
 import id.kruku.app.data.model.AttentionItem
 import id.kruku.app.data.model.Project
+import id.kruku.app.data.model.MessageKind
 import id.kruku.app.data.model.RegisteredAgent
 import id.kruku.app.data.model.ReportCard
 import id.kruku.app.data.model.ReportKind
@@ -277,6 +279,13 @@ private fun segmentStatusFromCode(code: String?): SegmentStatus = when (code) {
     else -> SegmentStatus.WAITING // queued
 }
 
+private fun messageKindFromCode(code: String?): MessageKind = when (code) {
+    "question" -> MessageKind.QUESTION
+    "report" -> MessageKind.REPORT
+    "decision" -> MessageKind.DECISION
+    else -> MessageKind.INFO
+}
+
 private fun timeOfDay(epochMs: Long): String =
     SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(epochMs))
 
@@ -405,6 +414,7 @@ class WorkerProjectRepository(
         )
     }
     private val reportsFlows = mutableMapOf<String, StateFlow<List<ReportCard>>>()
+    private val messagesFlows = mutableMapOf<String, StateFlow<List<AgentMessage>>>()
 
     override fun observeProjects(): Flow<List<Project>> = projectsFlow
 
@@ -419,6 +429,30 @@ class WorkerProjectRepository(
                 polling(store, bus, emptyList(), phaseMs = 3_000) { fetchReports(projectId) }
                     .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
             }
+        }
+    }
+
+    override fun observeMessages(projectId: String): Flow<List<AgentMessage>> {
+        if (projectId.isBlank()) return flowOf(emptyList())
+        return synchronized(messagesFlows) {
+            messagesFlows.getOrPut(projectId) {
+                polling(store, bus, emptyList(), phaseMs = 27_000) { fetchMessages(projectId) }
+                    .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+            }
+        }
+    }
+
+    private suspend fun fetchMessages(projectId: String): List<AgentMessage>? {
+        val root = api.get("/owner/messages?project_id=$projectId") ?: return null
+        return root.optJSONArray("messages").objects().map { m ->
+            AgentMessage(
+                id = m.optString("id"),
+                fromId = m.optString("from_agent"),
+                toId = m.optString("to_agent"),
+                kind = messageKindFromCode(m.optString("kind")),
+                body = m.optString("body"),
+                time = timeOfDay(m.optLong("created_at"))
+            )
         }
     }
 
@@ -440,7 +474,11 @@ class WorkerProjectRepository(
                             startSec = s.optDouble("start_sec").roundToInt(),
                             endSec = s.optDouble("end_sec").roundToInt(),
                             status = segmentStatusFromCode(s.optString("status")),
-                            rendererId = s.sStr("claimed_by")
+                            rendererId = s.sStr("claimed_by"),
+                            qcNote = s.sStr("qc_notes"),
+                            qcBy = s.sStr("qc_by"),
+                            qcAt = s.optLong("qc_at", 0).takeIf { it > 0 }
+                                ?.let { "${dayLabel(it)} · ${timeOfDay(it)}" }
                         )
                     }
                     Project(

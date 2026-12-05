@@ -2,6 +2,7 @@ package id.kruku.app.data.repository
 
 import android.content.Context
 import id.kruku.app.data.model.Agent
+import id.kruku.app.data.model.AgentMessage
 import id.kruku.app.data.model.Approval
 import id.kruku.app.data.model.AttentionItem
 import id.kruku.app.data.model.Project
@@ -30,6 +31,7 @@ interface ProjectRepository {
     fun observeSystemStatus(): Flow<SystemStatus>
     fun observeAttention(): Flow<List<AttentionItem>>
     fun observeReports(projectId: String): Flow<List<ReportCard>>
+    fun observeMessages(projectId: String): Flow<List<AgentMessage>>
     // Mutations report success/failure so the UI can show an error instead
     // of failing silently (audit fix).
     suspend fun requestSegmentRerender(projectId: String, segmentIndex: Int): Boolean

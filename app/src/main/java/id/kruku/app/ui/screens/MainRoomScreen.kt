@@ -72,6 +72,8 @@ fun MainRoomScreen(
     // sample project id, so the live report list was always empty).
     val reports by projectRepository.observeReports(project?.id ?: "")
         .collectAsStateWithLifecycle(initialValue = emptyList())
+    val messages by projectRepository.observeMessages(project?.id ?: "")
+        .collectAsStateWithLifecycle(initialValue = emptyList())
     var filter by remember { mutableStateOf(ReportKind.ALL) }
     var showRawLog by remember { mutableStateOf(false) }
     var command by remember { mutableStateOf("") }
@@ -189,6 +191,40 @@ fun MainRoomScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                        }
+                    }
+                }
+
+                item { SectionTitle("Pesan Agen") }
+                if (messages.isEmpty()) {
+                    item {
+                        Text(
+                            "Belum ada pesan",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                items(messages.take(20), key = { it.id }) { msg ->
+                    KruKuCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(KruKuDimens.space4)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "${msg.fromId} → ${msg.toId}",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                                StatusChip(msg.kind.label, msg.kind.color)
+                            }
+                            Text(msg.body, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                msg.time,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }

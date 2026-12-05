@@ -160,6 +160,23 @@ data class ReportCard(
     val kind: ReportKind
 )
 
+enum class MessageKind(val label: String, val color: Color) {
+    INFO("Info", StatusWaiting),
+    QUESTION("Pertanyaan", StatusOwner),
+    REPORT("Laporan", StatusWorking),
+    DECISION("Keputusan", StatusDone)
+}
+
+/** One agent-channel message, as listed in the Main Room (v0.6.6). */
+data class AgentMessage(
+    val id: String,
+    val fromId: String,
+    val toId: String,
+    val kind: MessageKind,
+    val body: String,
+    val time: String
+)
+
 data class Approval(
     val id: String,
     val title: String,
