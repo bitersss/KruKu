@@ -53,8 +53,24 @@ data class Agent(
     // Avatar source (v0.6.5): "auto" (initials), "preset" (avatarRef =
     // preset id), "upload" (avatarRef = R2 key of the owner's image).
     val avatarKind: String = "auto",
-    val avatarRef: String = ""
-)
+    val avatarRef: String = "",
+    // Reputation inputs (backend migration 0007 + the QC counters).
+    val tasksDone: Int = 0,
+    val tasksFailed: Int = 0,
+    val qcPass: Int = 0,
+    val qcReject: Int = 0
+) {
+    /** Broad reputation (owner decision 2026-12-05): successful outcomes
+     *  (tasks completed + QC passes) over all recorded outcomes, 0..100.
+     *  -1 = no track record yet; the UI renders it as "—" so a new agent
+     *  is not punished with a 0 it never earned. */
+    val reputation: Int
+        get() {
+            val good = tasksDone + qcPass
+            val total = good + tasksFailed + qcReject
+            return if (total == 0) -1 else good * 100 / total
+        }
+}
 
 /** One catalogued skill (v0.6.5, Skill Management): a named, versioned
  *  capability for one role. Agents carry a skill_version string; the

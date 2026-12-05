@@ -751,7 +751,11 @@ class WorkerAgentRepository(
                         row.optLong("stats_render_ms_total")
                     ),
                     avatarKind = row.sStr("avatar_kind") ?: "auto",
-                    avatarRef = row.sStr("avatar_ref") ?: ""
+                    avatarRef = row.sStr("avatar_ref") ?: "",
+                    tasksDone = row.optInt("stats_tasks_done"),
+                    tasksFailed = row.optInt("stats_tasks_failed"),
+                    qcPass = pass,
+                    qcReject = reject
                 )
             }
         }

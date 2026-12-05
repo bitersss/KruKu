@@ -33,9 +33,11 @@ import id.kruku.app.ui.components.StatusChip
 import id.kruku.app.ui.theme.KruKuDimens
 
 /**
- * Agen (BLUEPRINT §9): grouped by team, search + role filter, one compact
- * row per agent — avatar (role ring + status dot), ID, role badge, status,
- * load meter. No explanatory text.
+ * Agen (BLUEPRINT §9; owner redesign 2026-12-05): grouped by ROLE, search,
+ * one compact row per agent — avatar (role ring + status dot), NAME first
+ * then the code (RND-001), role badge, status + broad reputation. The
+ * Tambah Agen / Kelola Skill actions sit at the top, under the search.
+ * No explanatory text.
  */
 @Composable
 fun AgentsScreen(
@@ -49,9 +51,13 @@ fun AgentsScreen(
 
     val filtered = agents.filter {
         query.isBlank() || it.id.contains(query, ignoreCase = true) ||
+            it.name.contains(query, ignoreCase = true) ||
             it.role.label.contains(query, ignoreCase = true)
     }
-    val grouped = filtered.groupBy { it.team }
+    // Grouped by role, in the Role enum's pipeline order; empty roles
+    // vanish, unknown roles land last (owner decision 2026-12-05).
+    val grouped = filtered.groupBy { it.role }
+        .entries.sortedBy { it.key.ordinal }
 
     LazyColumn(
         modifier = Modifier
@@ -71,8 +77,23 @@ fun AgentsScreen(
                 modifier = Modifier.fillMaxWidth()
             )
         }
-        grouped.forEach { (team, members) ->
-            item { SectionTitle("$team · ${members.size}") }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(KruKuDimens.space8)) {
+                Button(
+                    onClick = onAddAgent,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Outlined.Add, contentDescription = null)
+                    Text("Tambah Agen")
+                }
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onOpenSkills,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Kelola Skill") }
+            }
+        }
+        grouped.forEach { (role, members) ->
+            item { SectionTitle("${role.label} · ${members.size}") }
             items(members, key = { it.id }) { agent ->
                 KruKuCard(onClick = { onAgentClick(agent.id) }) {
                     Row(
@@ -86,11 +107,22 @@ fun AgentsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(KruKuDimens.space8)
                             ) {
-                                Text(agent.id, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    agent.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Text(
+                                    agent.id,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                                 StatusChip(agent.role.label, agent.role.color)
                             }
                             Text(
-                                "${agent.status.label} · ${agent.segmentsDone} segmen · QC ${if (agent.qcScore < 0) "—" else agent.qcScore}",
+                                "${agent.status.label} · Reputasi ${if (agent.reputation < 0) "—" else agent.reputation}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -106,23 +138,6 @@ fun AgentsScreen(
                         }
                     }
                 }
-            }
-        }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(KruKuDimens.space8)) {
-                Button(
-                    onClick = onAddAgent,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Outlined.Add, contentDescription = null)
-                    Text("Tambah Agen")
-                }
-                androidx.compose.material3.OutlinedButton(
-                    onClick = onOpenSkills,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = KruKuDimens.space16)
-                ) { Text("Kelola Skill") }
             }
         }
     }

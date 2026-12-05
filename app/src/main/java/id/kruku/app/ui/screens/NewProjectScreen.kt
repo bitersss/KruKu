@@ -54,6 +54,8 @@ fun NewProjectScreen(
     var fps by remember { mutableIntStateOf(30) }
     var createFailed by remember { mutableStateOf(false) }
     var durationSec by remember { mutableIntStateOf(600) }
+    var minutesText by remember { mutableStateOf("10") }
+    var secondsText by remember { mutableStateOf("0") }
     var segmentSec by remember { mutableIntStateOf(10) }
     val scope = rememberCoroutineScope()
 
@@ -102,14 +104,40 @@ fun NewProjectScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
-        SectionTitle("Rasio")
-        Row(horizontalArrangement = Arrangement.spacedBy(KruKuDimens.space8)) {
-            listOf("16:9", "9:16").forEach { ratio ->
-                FilterChip(
-                    selected = format == ratio,
-                    onClick = { format = ratio },
-                    label = { Text(ratio) }
-                )
+        // FPS left, Rasio right in one row (owner feedback 2026-12-05).
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(KruKuDimens.space16)
+        ) {
+            Column(
+                modifier = Modifier.weight(1.1f),
+                verticalArrangement = Arrangement.spacedBy(KruKuDimens.space8)
+            ) {
+                SectionTitle("FPS")
+                Row(horizontalArrangement = Arrangement.spacedBy(KruKuDimens.space8)) {
+                    listOf(24, 30, 60).forEach { value ->
+                        FilterChip(
+                            selected = fps == value,
+                            onClick = { fps = value },
+                            label = { Text("$value") }
+                        )
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier.weight(0.9f),
+                verticalArrangement = Arrangement.spacedBy(KruKuDimens.space8)
+            ) {
+                SectionTitle("Rasio")
+                Row(horizontalArrangement = Arrangement.spacedBy(KruKuDimens.space8)) {
+                    listOf("16:9", "9:16").forEach { ratio ->
+                        FilterChip(
+                            selected = format == ratio,
+                            onClick = { format = ratio },
+                            label = { Text(ratio) }
+                        )
+                    }
+                }
             }
         }
 
@@ -124,30 +152,21 @@ fun NewProjectScreen(
             }
         }
 
-        SectionTitle("FPS")
-        Row(horizontalArrangement = Arrangement.spacedBy(KruKuDimens.space8)) {
-            listOf(24, 30, 60).forEach { value ->
-                FilterChip(
-                    selected = fps == value,
-                    onClick = { fps = value },
-                    label = { Text("$value") }
-                )
-            }
-        }
-
         SectionTitle("Durasi")
         Row(horizontalArrangement = Arrangement.spacedBy(KruKuDimens.space8)) {
             listOf(60 to "1 mnt", 300 to "5 mnt", 600 to "10 mnt", 1800 to "30 mnt").forEach { (sec, label) ->
                 FilterChip(
                     selected = durationSec == sec,
-                    onClick = { durationSec = sec },
+                    onClick = {
+                        durationSec = sec
+                        minutesText = (sec / 60).toString()
+                        secondsText = (sec % 60).toString()
+                    },
                     label = { Text(label) }
                 )
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(KruKuDimens.space8)) {
-            var minutesText by remember { mutableStateOf("10") }
-            var secondsText by remember { mutableStateOf("0") }
             OutlinedTextField(
                 value = minutesText,
                 onValueChange = {
