@@ -85,6 +85,10 @@ class MainActivity : FragmentActivity() {
         val approvals = WorkerApprovalRepository(api, connection, refreshBus)
         val skills = WorkerSkillRepository(api, connection, refreshBus)
         val chats = WorkerChatRepository(api, connection, refreshBus)
+        // Realtime chat (v0.6.13): the owner WebSocket bumps the refresh bus
+        // the moment an agent replies, so Ruang no longer waits for the
+        // 20 s polling beat. Polling stays as the fallback.
+        id.kruku.app.data.worker.ChatSocket(connection, refreshBus).start()
         // Uploaded agent avatars load through the agent repository (v0.6.5).
         AvatarImageStore.fetcher = { agentId -> agents.fetchAvatarBytes(agentId) }
         // Push (FCM): refresh the device-token registration on open —

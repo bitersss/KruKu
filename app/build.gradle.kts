@@ -13,8 +13,8 @@ android {
         applicationId = "id.kruku.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 28
-        versionName = "0.6.12"
+        versionCode = 29
+        versionName = "0.6.13"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -76,6 +76,8 @@ dependencies {
     // Push notifications (v0.6.5): FCM client. The google-services plugin
     // reads app/google-services.json (owner's Firebase project).
     implementation("com.google.firebase:firebase-messaging:24.1.0")
+    // Realtime chat socket (v0.6.13): owner WebSocket to the backend hub.
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.ui:ui")
